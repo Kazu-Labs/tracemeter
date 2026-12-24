@@ -25,13 +25,15 @@ def _extract_model(kwargs: dict) -> Optional[str]:
     return kwargs.get("model")
 
 
-def _extract_usage(response: Any) -> tuple[int, int, int]:
+def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     usage = getattr(response, "usage", None)
     if usage is None and isinstance(response, dict):
         usage = response.get("usage")
     if usage is None:
-        return (0, 0, 0)
-    get = (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
+        return None
+    get = (
+        (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
+    )
     return (get("prompt_tokens") or 0, get("completion_tokens") or 0, 0)
 
 

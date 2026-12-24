@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextvars
 import functools
+import inspect
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -97,11 +98,12 @@ class _SpanContext:
         if span.error_message:
             span.set_attribute(semconv.TRACEMETER_ERROR_MESSAGE, span.error_message)
 
-        self._tracer.store.write_span(span)
-
-        _current_span.reset(self._parent_token)
-        if self._trace_token is not None:
-            _current_trace_id.reset(self._trace_token)
+        try:
+            self._tracer.store.write_span(span)
+        finally:
+            _current_span.reset(self._parent_token)
+            if self._trace_token is not None:
+                _current_trace_id.reset(self._trace_token)
 
         return False  # never suppress exceptions
 
@@ -131,17 +133,30 @@ class Tracer:
     def trace(self, name: Optional[str] = None) -> Callable:
         """Decorator form of span(): @tracer.trace("step_name")."""
 
-        def decorator(fn: Callable) -> Callable:
-            span_name = name or fn.__name__
+        return _decorate(name, lambda: self)
+
+
+def _decorate(name: Optional[str], get_tracer: Callable[[], Tracer]) -> Callable:
+    def decorator(fn: Callable) -> Callable:
+        span_name = name or fn.__name__
+
+        if inspect.iscoroutinefunction(fn):
 
             @functools.wraps(fn)
-            def wrapper(*args: Any, **kwargs: Any) -> Any:
-                with self.span(span_name):
-                    return fn(*args, **kwargs)
+            async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                with get_tracer().span(span_name):
+                    return await fn(*args, **kwargs)
 
-            return wrapper
+            return async_wrapper
 
-        return decorator
+        @functools.wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            with get_tracer().span(span_name):
+                return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 _default_tracer: Optional[Tracer] = None
@@ -157,14 +172,4 @@ def get_default_tracer() -> Tracer:
 def trace(name: Optional[str] = None) -> Callable:
     """Module-level @trace decorator, using the default tracer."""
 
-    def decorator(fn: Callable) -> Callable:
-        span_name = name or fn.__name__
-
-        @functools.wraps(fn)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            with get_default_tracer().span(span_name):
-                return fn(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
+    return _decorate(name, get_default_tracer)

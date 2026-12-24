@@ -86,3 +86,46 @@ async def test_span_async_with_records_exception(tmp_path):
     row = store.get_span(s.span_id)
     assert row["status"] == "error"
     assert "boom" in row["error_message"]
+
+
+async def test_async_decorators_cover_await_and_exceptions(tmp_path, monkeypatch):
+    import asyncio
+    import pytest
+    import tracemeter
+
+    tracer, store = make_tracer(tmp_path)
+    monkeypatch.setattr(tracemeter.tracer, "_default_tracer", tracer)
+
+    @tracemeter.trace()
+    async def run():
+        await asyncio.sleep(0)
+        await step()
+
+    @tracer.trace("child")
+    async def step():
+        raise ValueError("async failure")
+
+    with pytest.raises(ValueError, match="async failure"):
+        await run()
+    (trace,) = store.list_traces()
+    assert trace["name"] == "run"
+    assert trace["error_count"] == 2
+    assert tracer.current_span() is None
+
+
+def test_failed_write_does_not_leak_context(tmp_path, monkeypatch):
+    import pytest
+
+    tracer, store = make_tracer(tmp_path)
+
+    def fail(span):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "write_span", fail)
+    with pytest.raises(OSError):
+        with tracer.span("first") as first:
+            pass
+    assert tracer.current_span() is None
+    monkeypatch.undo()
+    with tracer.span("second") as second:
+        assert second.trace_id != first.trace_id

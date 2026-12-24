@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Optional
 
 try:
-    from fastapi import FastAPI, Query, Request
+    from fastapi import Depends, FastAPI, Query, Request
+    from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
@@ -33,31 +34,39 @@ from tracemeter.storage.sqlite_store import SqliteStore
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-def create_app(store: Optional[SqliteStore] = None) -> "FastAPI":
+def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "FastAPI":
     app = FastAPI(title="TraceMeter", docs_url="/api/docs")
     app.state.store = store or SqliteStore.default()
 
+    app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+
     @app.get("/", response_class=HTMLResponse)
     def index():
-        return (_STATIC_DIR / "index.html").read_text()
+        html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        return html.replace("Local DB", "Demo data") if demo else html
 
-    @app.get("/api/traces")
-    def list_traces(
+    def trace_filters(
         name: Optional[str] = None,
         model: Optional[str] = None,
         start_after: Optional[float] = None,
         start_before: Optional[float] = None,
-        limit: int = Query(default=100, le=1000),
-        offset: int = 0,
+        status: Optional[str] = Query(default=None, pattern="^(ok|error)$"),
     ):
-        return app.state.store.list_traces(
+        return dict(
             name_contains=name,
             model=model,
             start_after=start_after,
             start_before=start_before,
-            limit=limit,
-            offset=offset,
+            status=status,
         )
+
+    @app.get("/api/traces")
+    def list_traces(
+        limit: int = Query(default=100, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+        filters: dict = Depends(trace_filters),
+    ):
+        return app.state.store.list_traces(limit=limit, offset=offset, **filters)
 
     @app.get("/api/traces/{trace_id}")
     def get_trace(trace_id: str):
@@ -75,35 +84,22 @@ def create_app(store: Optional[SqliteStore] = None) -> "FastAPI":
         return compare_traces(app.state.store, trace_a, trace_b)
 
     @app.get("/api/stats")
-    def stats(
-        name: Optional[str] = None,
-        model: Optional[str] = None,
-        start_after: Optional[float] = None,
-        start_before: Optional[float] = None,
-    ):
-        return app.state.store.stats(
-            name_contains=name, model=model, start_after=start_after, start_before=start_before
-        )
+    def stats(filters: dict = Depends(trace_filters)):
+        return app.state.store.stats(**filters)
 
     @app.get("/api/cost_summary")
     def cost_summary(
         group_by: str = Query(default="model", pattern="^(model|day|name)$"),
-        start_after: Optional[float] = None,
-        start_before: Optional[float] = None,
+        filters: dict = Depends(trace_filters),
     ):
-        return app.state.store.cost_summary(
-            group_by=group_by, start_after=start_after, start_before=start_before
-        )
+        return app.state.store.cost_summary(group_by=group_by, **filters)
 
     @app.get("/api/export")
     def export(
         format: str = Query(default="json", pattern="^(json|csv)$"),
-        start_after: Optional[float] = None,
-        start_before: Optional[float] = None,
+        filters: dict = Depends(trace_filters),
     ):
-        spans = app.state.store.export_spans(
-            start_after=start_after, start_before=start_before
-        )
+        spans = app.state.store.export_spans(**filters)
         if format == "json":
             return JSONResponse(spans)
 

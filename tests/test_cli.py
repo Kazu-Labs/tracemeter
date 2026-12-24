@@ -62,3 +62,28 @@ def test_where_command_prints_a_path(capsys):
 
     assert exit_code == 0
     assert capsys.readouterr().out.strip()
+
+
+def test_demo_preserves_existing_file(tmp_path, capsys):
+    path = tmp_path / "important.db"
+    path.write_bytes(b"keep this")
+    args = build_parser().parse_args(["demo", "--db", str(path), "--no-serve"])
+    assert args.func(args) == 1
+    assert path.read_bytes() == b"keep this"
+    assert "Refusing to overwrite" in capsys.readouterr().err
+
+
+def test_default_demo_is_separate_and_temporary(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("TRACEMETER_DB_PATH", str(tmp_path / "demo.db"))
+
+    def inspect(app, **kwargs):
+        c = TestClient(app)
+        assert "Demo data" in c.get("/").text
+        assert c.get("/api/stats").json()["trace_count"] > 20
+
+    monkeypatch.setattr("uvicorn.run", inspect)
+    args = build_parser().parse_args(["demo"])
+    assert args.func(args) == 0
+    assert not list(tmp_path.iterdir())

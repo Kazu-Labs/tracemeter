@@ -1,0 +1,228 @@
+import { $, $$, esc, icon, money, ms, date, count, latency, get } from "./ui.js";
+import { open, detail, compare, guide } from "./details.js";
+import { summary, charts } from "./charts.js";
+
+const pageSize = 25;
+const selected = new Map();
+let view,
+  page = 0,
+  request,
+  timer,
+  modelOptions;
+const value = (id) => $("#" + id).value;
+
+function filters() {
+  const params = {};
+  const period = value("period");
+  if (period === "custom") {
+    if (value("after")) params.start_after = Date.parse(value("after")) / 1000;
+    if (value("before")) params.start_before = Date.parse(value("before")) / 1000 + 59.999999;
+    if (params.start_after > params.start_before)
+      throw Error("Choose a start before the end of the range.");
+  } else if (period) params.start_after = Date.now() / 1000 - period * 86400;
+  if (view === "traces") {
+    for (const field of ["name", "model", "status"]) if (value(field)) params[field] = value(field);
+  }
+  return params;
+}
+function selection() {
+  $("#clear").hidden = !selected.size;
+  $("#compare").disabled = selected.size !== 2;
+  $("#compare").textContent = "Compare (" + selected.size + "/2)";
+  $$(".choose input").forEach((c) => (c.disabled = !c.checked && selected.size === 2));
+}
+$("#clear").onclick = () => {
+  selected.clear();
+  $$(".choose input").forEach((c) => (c.checked = false));
+  selection();
+};
+$("#compare").onclick = () => compare([...selected.values()]);
+
+function renderRuns(runs, total) {
+  const explorer = view === "traces";
+  $("#runs h2").textContent = explorer
+    ? count(total) + (total === 1 ? " trace" : " traces")
+    : "Recent traces";
+  $("#runs .heading a").hidden = explorer;
+  $("#selection").hidden = !explorer;
+  $("#runs tbody").innerHTML = runs
+    .map(
+      (r) => `<tr>
+ <td class="choose"><input type="checkbox" ${selected.has(r.trace_id) ? "checked" : ""}></td>
+ <td><button class="plain trace">${icon("trace")}<span>${esc(r.name)}</span></button></td>
+ <td><span class="badge ${r.error_count ? "bad" : ""}">${r.error_count ? "Error" : "Success"}</span></td>
+ <td>${r.span_count}</td><td>${count(r.tokens)}</td><td>${ms(latency(r))}</td>
+ <td>${r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
+ <td title="${new Date(r.start_time * 1000).toISOString()}">${date(r.start_time)}</td><td>${icon("next")}</td></tr>`,
+    )
+    .join("");
+  $$("#runs tbody tr").forEach((tr, i) => {
+    const run = runs[i],
+      check = tr.querySelector("input");
+    check.setAttribute("aria-label", "Compare " + run.name + " " + run.trace_id);
+    check.onchange = () => {
+      if (check.checked) selected.set(run.trace_id, run);
+      else selected.delete(run.trace_id);
+      selection();
+    };
+    tr.onclick = (e) => {
+      if (!e.target.closest(".choose")) detail(run);
+    };
+  });
+  selection();
+  $("#pages").hidden = !explorer || total <= pageSize;
+  $("#pages span").textContent = "Page " + (page + 1) + " of " + Math.ceil(total / pageSize);
+  $("#prev").disabled = !page;
+  $("#next").disabled = (page + 1) * pageSize >= total;
+}
+function renderCosts(rows) {
+  const group = value("group");
+  $("#breakdown th").textContent = { model: "Model", name: "Step", day: "Date (UTC)" }[group];
+  $("#breakdown tbody").innerHTML =
+    rows
+      .map(
+        (r) => `<tr>
+ <td>${group === "model" ? `<button class="plain">${esc(r.key)}${icon("right")}</button>` : esc(r.key)}</td>
+ <td>${count(r.call_count)}</td><td>${ms(r.avg_latency_ms)}</td><td>${count(r.unknown_cost_count)}</td>
+ <td>${r.call_count === r.unknown_cost_count ? "—" : money(r.cost_usd)}</td></tr>`,
+      )
+      .join("") || '<tr><td colspan="5">No model calls. Try grouping by step.</td></tr>';
+  $$("#breakdown button").forEach((b, i) => (b.onclick = () => selectModel(rows[i].key)));
+}
+function selectModel(model) {
+  $("#model").replaceChildren(new Option(model, model));
+  location.hash = "traces";
+}
+function showMessage(title, description, action, callback) {
+  $("#content").hidden = true;
+  $("#message").hidden = false;
+  $("#message").innerHTML =
+    `<h2>${esc(title)}</h2><p>${esc(description)}</p><button>${action}</button>`;
+  $("#message button").onclick = callback;
+}
+async function refresh() {
+  clearTimeout(timer);
+  request?.abort();
+  request = new AbortController();
+  const { signal } = request;
+  $("#refresh").classList.add("busy");
+  $("#export").disabled = true;
+  try {
+    const params = filters();
+    const explorer = view === "traces",
+      overview = view === "overview";
+    const [stats, rows, models] = await Promise.all([
+      get("stats", params, signal),
+      view === "costs"
+        ? get("cost_summary", { ...params, group_by: value("group") }, signal)
+        : get(
+            "traces",
+            { ...params, limit: explorer ? pageSize : 6, offset: page * pageSize },
+            signal,
+          ),
+      view === "costs"
+        ? null
+        : explorer
+          ? (modelOptions ?? get("cost_summary", {}, signal))
+          : get("cost_summary", params, signal),
+    ]);
+    if (signal.aborted) return;
+    if (explorer) {
+      modelOptions = models;
+      const names = new Set(models.map((m) => m.key));
+      if (params.model) names.add(params.model);
+      $("#model").replaceChildren(
+        new Option("All models", ""),
+        ...[...names].sort().map((n) => new Option(n, n)),
+      );
+      $("#model").value = params.model || "";
+    }
+    if (!stats.trace_count) {
+      if (Object.keys(params).length)
+        return showMessage(
+          "No matching traces",
+          "Try another date range or clear the filters.",
+          "Clear filters",
+          reset,
+        );
+      return showMessage(
+        "No traces yet",
+        "Record a Python run or explore sample data with tracemeter demo.",
+        "Getting started",
+        () => open("Getting started", guide),
+      );
+    }
+    if (explorer && page && page * pageSize >= stats.trace_count) {
+      page = 0;
+      return refresh();
+    }
+    $("#message").hidden = true;
+    $("#content").hidden = false;
+    $("#charts").hidden = !overview;
+    $("#runs").hidden = view === "costs";
+    $("#breakdown").hidden = view !== "costs";
+    summary(stats);
+    if (overview) charts(models, selectModel);
+    if (view === "costs") renderCosts(rows);
+    else renderRuns(rows, stats.trace_count);
+    $("#export").disabled = false;
+    $("#export").onclick = () =>
+      open(
+        "Export spans",
+        `<p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
+      );
+  } catch (e) {
+    if (!signal.aborted) showMessage("Unable to load traces", e.message, "Retry", refresh);
+  } finally {
+    if (!signal.aborted) $("#refresh").classList.remove("busy");
+  }
+}
+function change() {
+  page = 0;
+  $("#custom").hidden = value("period") !== "custom";
+  refresh();
+}
+function reset() {
+  for (const el of $$("#filters input,#filters select,#custom input,#period")) el.value = "";
+  change();
+}
+function navigate() {
+  const link = $$("nav a").find((a) => a.hash === location.hash) || $("nav a");
+  view = link.hash.slice(1);
+  document.body.dataset.view = view;
+  $$("nav a").forEach((a) => a.setAttribute("aria-current", a === link ? "page" : "false"));
+  $("h1").textContent = link.textContent.trim();
+  $("#filters").hidden = view !== "traces";
+  if (view !== "traces") {
+    $("#name").value = $("#status").value = $("#model").value = "";
+    modelOptions = null;
+    selected.clear();
+  }
+  $("#content").hidden = true;
+  $("#message").hidden = true;
+  change();
+}
+$("#prev").onclick = () => {
+  page--;
+  refresh();
+  window.scrollTo(0, 0);
+};
+$("#next").onclick = () => {
+  page++;
+  refresh();
+  window.scrollTo(0, 0);
+};
+$("#refresh").onclick = () => {
+  modelOptions = null;
+  refresh();
+};
+$("#reset").onclick = reset;
+$("#name").oninput = () => {
+  request?.abort();
+  clearTimeout(timer);
+  $("#export").disabled = true;
+  timer = setTimeout(change, 200);
+};
+$$("select,input[type=datetime-local]").forEach((el) => (el.onchange = change));
+window.onhashchange = navigate;
+navigate();

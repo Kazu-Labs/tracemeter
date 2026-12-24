@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tracemeter"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first, zero-infra cost & latency dashboard for LLM pipelines, built on OpenTelemetry GenAI conventions"
 readme = "README.md"
 license = "Apache-2.0"
@@ -85,3 +85,11 @@ packages = ["src/tracemeter"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

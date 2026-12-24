@@ -62,9 +62,21 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     from tracemeter.demo import populate_demo_data
     from tracemeter.storage.sqlite_store import SqliteStore
 
-    db_path = Path(args.db) if args.db else default_db_path().parent / "demo.db"
-    if db_path.exists():
-        db_path.unlink()  # regenerate fresh each time so it's reproducible
+    # Keep the default demo disposable. Never truncate a database chosen
+    # by the user, even if another process creates it during startup.
+    db_path = Path(":memory:")
+    if args.db or args.no_serve:
+        db_path = Path(args.db) if args.db else default_db_path().parent / "demo.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            db_path.touch(exist_ok=False)
+        except FileExistsError:
+            print(
+                f"Refusing to overwrite {db_path}. Choose a new --db path or "
+                f"run tracemeter serve --db {db_path} to inspect it.",
+                file=sys.stderr,
+            )
+            return 1
 
     store = SqliteStore(db_path)
     summary = populate_demo_data(store)
@@ -75,6 +87,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     )
 
     if args.no_serve:
+        store.close()
         print(f"Run `tracemeter serve --db {db_path}` to view it.")
         return 0
 
@@ -90,7 +103,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
 
     from tracemeter.server.app import create_app
 
-    app = create_app(store=store)
+    app = create_app(store=store, demo=True)
     print(f"Serving at http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
@@ -102,7 +115,14 @@ def _cmd_where(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="tracemeter")
+    parser = argparse.ArgumentParser(
+        prog="tracemeter",
+        description="Explore the cost and latency of local LLM traces.",
+        epilog="New here? Run tracemeter demo for a temporary dashboard with sample data.",
+    )
+    from tracemeter import __version__
+
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     serve = subparsers.add_parser("serve", help="Launch the local dashboard")
@@ -119,10 +139,12 @@ def build_parser() -> argparse.ArgumentParser:
     demo.add_argument("--host", default="127.0.0.1")
     demo.add_argument("--port", type=int, default=8765)
     demo.add_argument(
-        "--db", default=None, help="Path to write demo data to (default: ~/.tracemeter/demo.db)"
+        "--db", default=None, help="Save demo data to a new file (default: in memory)"
     )
     demo.add_argument(
-        "--no-serve", action="store_true", help="Seed the demo data without launching the dashboard"
+        "--no-serve",
+        action="store_true",
+        help="Save without serving (default: demo.db beside your trace database)",
     )
     demo.set_defaults(func=_cmd_demo)
 

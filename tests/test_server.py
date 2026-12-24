@@ -1,8 +1,11 @@
 import pytest
 
-fastapi = pytest.importorskip("fastapi")
-
-from fastapi.testclient import TestClient
+try:
+    from fastapi.testclient import TestClient
+except ModuleNotFoundError as exc:
+    if exc.name != "fastapi":
+        raise
+    pytest.skip("requires the server extra", allow_module_level=True)
 
 from tracemeter.pricing.engine import compute_cost
 from tracemeter.server.app import create_app
@@ -153,3 +156,75 @@ def test_cost_summary_flags_unknown_cost_bucket(tmp_path):
     data = res.json()
     assert data[0]["key"] == "some-unpriced-model"
     assert data[0]["unknown_cost_count"] == 1
+
+
+def test_complete_runs_match_across_views(tmp_path):
+    from tracemeter.tracer import Span
+
+    store = SqliteStore(tmp_path / "window.db")
+    store.write_span(Span("run", "a", span_id="root", start_time=86399, end_time=86402))
+    store.write_span(
+        Span(
+            "step_one",
+            "a",
+            parent_span_id="root",
+            start_time=86400,
+            end_time=86401,
+            status="error",
+            attributes={
+                "gen_ai.response.model": "custom",
+                "gen_ai.usage.input_tokens": 10,
+                "gen_ai.usage.output_tokens": 3,
+                "tracemeter.cost.usd": 0.125,
+            },
+        )
+    )
+    store.write_span(Span("stepXone", "b", start_time=86390, end_time=86391))
+    c = TestClient(create_app(store))
+    filters = dict(name="STEP_ONE", status="error", model="custom", start_before=86399)
+    stats = c.get("/api/stats", params=filters).json()
+    assert stats["trace_count"] == stats["error_trace_count"] == 1
+    assert stats["span_count"] == 2
+    assert stats["daily"][0]["day"] == "1970-01-01"
+    assert stats["avg_trace_latency_ms"] == 3000
+    (trace,) = c.get("/api/traces", params=filters).json()
+    assert trace["name"] == "run"
+    assert trace["tokens"] == stats["tokens"] == 13
+    (group,) = c.get("/api/cost_summary", params=filters).json()
+    assert group["cost_usd"] == trace["total_cost_usd"] == stats["total_cost_usd"] == 0.125
+    assert group["key"] == "custom"
+    assert len(c.get("/api/export", params=filters).json()) == 2
+    assert c.get("/api/stats?start_after=86400").json()["trace_count"] == 0
+    assert c.get("/api/stats?name=step_one").json()["trace_count"] == 1
+    assert c.get("/api/traces?status=ok").json()[0]["trace_id"] == "b"
+
+
+def test_pagination_and_weighted_daily_latency(tmp_path):
+    from tracemeter.tracer import Span
+
+    store = SqliteStore(tmp_path / "pages.db")
+    for trace_id, start, duration in [("a", 5, 2), ("b", 5, 1), ("c", 86400, 6)]:
+        store.write_span(Span("test", trace_id, start_time=start, end_time=start + duration))
+    c = TestClient(create_app(store))
+    stats = c.get("/api/stats").json()
+    assert [day["trace_count"] for day in stats["daily"]] == [2, 1]
+    assert stats["avg_trace_latency_ms"] == 3000
+    pages = [c.get(f"/api/traces?limit=1&offset={i}").json() for i in range(3)]
+    assert [p[0]["trace_id"] for p in pages] == ["c", "a", "b"]
+    for query in ("limit=-1", "offset=-1", "status=oops"):
+        assert c.get("/api/traces?" + query).status_code == 422
+
+
+def test_dashboard_assets_are_local(client):
+    c, _ = client
+    for name in (
+        "dashboard.css",
+        "dashboard.js",
+        "charts.js",
+        "ui.js",
+        "details.js",
+        "inter.woff2",
+        "mark.svg",
+    ):
+        assert c.get("/static/" + name).status_code == 200
+    assert "Local DB" in c.get("/").text

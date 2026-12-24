@@ -52,7 +52,9 @@ class _StreamSpanWrapper:
     across iteration and closes (with usage/cost attrs, if available) once
     the stream is exhausted or errors."""
 
-    def __init__(self, iterator: Any, span_ctx: Any, span: Any, on_chunk: Callable, on_done: Callable):
+    def __init__(
+        self, iterator: Any, span_ctx: Any, span: Any, on_chunk: Callable, on_done: Callable
+    ):
         self._iterator = iterator
         self._state = _StreamState(span_ctx, span, on_chunk, on_done)
 
@@ -78,7 +80,9 @@ class _AsyncStreamSpanWrapper:
     async iterators rather than sync ones -- the sync wrapper's `next()`
     call would raise `TypeError` against them instead of iterating."""
 
-    def __init__(self, iterator: Any, span_ctx: Any, span: Any, on_chunk: Callable, on_done: Callable):
+    def __init__(
+        self, iterator: Any, span_ctx: Any, span: Any, on_chunk: Callable, on_done: Callable
+    ):
         self._iterator = iterator
         self._state = _StreamState(span_ctx, span, on_chunk, on_done)
 
@@ -104,7 +108,7 @@ def instrument_create_method(
     system: str,
     operation: str,
     extract_model: Callable[[dict], Optional[str]],
-    extract_usage: Callable[[Any], tuple[int, int, int]],
+    extract_usage: Callable[[Any], Optional[tuple[int, int, int]]],
     is_streaming: Callable[[dict], bool],
     on_stream_chunk_usage: Optional[Callable[[Any], Optional[tuple[int, int, int]]]] = None,
     tracer: Optional[Tracer] = None,
@@ -144,46 +148,49 @@ def instrument_create_method(
             span.set_attribute(semconv.GEN_AI_REQUEST_TEMPERATURE, kwargs["temperature"])
         return span_ctx, span, model
 
-    def _finish_non_streaming(span_ctx, span, model, response):
-        in_tok, out_tok, reason_tok = extract_usage(response)
-        response_model = getattr(response, "model", None) or model
-        span.set_attributes(
-            {
-                semconv.GEN_AI_RESPONSE_MODEL: response_model,
-                semconv.GEN_AI_USAGE_INPUT_TOKENS: in_tok,
-                semconv.GEN_AI_USAGE_OUTPUT_TOKENS: out_tok,
-            }
-        )
+    def _record_usage(span, model, usage):
+        span.set_attribute(semconv.GEN_AI_RESPONSE_MODEL, model)
+        if usage is None:
+            span.set_attribute(semconv.TRACEMETER_COST_UNKNOWN, True)
+            return
+        in_tok, out_tok, reason_tok = usage
+        span.set_attribute(semconv.GEN_AI_USAGE_INPUT_TOKENS, in_tok)
+        span.set_attribute(semconv.GEN_AI_USAGE_OUTPUT_TOKENS, out_tok)
         if reason_tok:
             span.set_attribute(semconv.GEN_AI_USAGE_REASONING_TOKENS, reason_tok)
-        _set_cost(span, system, response_model or model, in_tok, out_tok, reason_tok)
+        # OpenAI completion_tokens already includes the reasoning subset.
+        _set_cost(span, system, model, in_tok, out_tok, 0 if system == "openai" else reason_tok)
+
+    def _finish_non_streaming(span_ctx, span, model, response):
+        response_model = getattr(response, "model", None) or model
+        _record_usage(span, response_model, extract_usage(response))
         span_ctx.__exit__(None, None, None)
 
     def _make_stream_wrapper(span_ctx, span, model, iterator, wrapper_cls=_StreamSpanWrapper):
-        usage_holder: dict[str, Any] = {}
+        usage = None
 
         def on_chunk(chunk):
-            if on_stream_chunk_usage:
-                usage = on_stream_chunk_usage(chunk)
-                if usage:
-                    usage_holder["usage"] = usage
+            nonlocal usage
+            update = (on_stream_chunk_usage or extract_usage)(chunk)
+            if update is None:
+                return
+            # Counts are cumulative. Anthropic sends input at message_start
+            # and updates output separately in message_delta.
+            if usage is None:
+                usage = update
+            else:
+                usage = tuple(max(a, b) for a, b in zip(usage, update))
 
         def on_done():
-            in_tok, out_tok, reason_tok = usage_holder.get("usage", (0, 0, 0))
-            span.set_attributes(
-                {
-                    semconv.GEN_AI_RESPONSE_MODEL: model,
-                    semconv.GEN_AI_USAGE_INPUT_TOKENS: in_tok,
-                    semconv.GEN_AI_USAGE_OUTPUT_TOKENS: out_tok,
-                }
-            )
-            if reason_tok:
-                span.set_attribute(semconv.GEN_AI_USAGE_REASONING_TOKENS, reason_tok)
-            _set_cost(span, system, model, in_tok, out_tok, reason_tok)
+            _record_usage(span, model, usage)
 
         return wrapper_cls(iterator, span_ctx, span, on_chunk, on_done)
 
-    if inspect.iscoroutinefunction(original):
+    # Both provider SDKs use synchronous argument validators around
+    # coroutine methods. Inspect the wrapped function but call the validator.
+    if inspect.iscoroutinefunction(original) or inspect.iscoroutinefunction(
+        inspect.unwrap(original)
+    ):
 
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
             span_ctx, span, model = _start_span(kwargs)
@@ -193,7 +200,9 @@ def instrument_create_method(
                 span_ctx.__exit__(type(exc), exc, None)
                 raise
             if is_streaming(kwargs):
-                return _make_stream_wrapper(span_ctx, span, model, response, wrapper_cls=_AsyncStreamSpanWrapper)
+                return _make_stream_wrapper(
+                    span_ctx, span, model, response, wrapper_cls=_AsyncStreamSpanWrapper
+                )
             _finish_non_streaming(span_ctx, span, model, response)
             return response
 
@@ -215,9 +224,15 @@ def instrument_create_method(
     setattr(parent, method_name, wrapper)
 
 
-def _set_cost(span, system: str, model: Optional[str], in_tok: int, out_tok: int, reason_tok: int) -> None:
+def _set_cost(
+    span, system: str, model: Optional[str], in_tok: int, out_tok: int, reason_tok: int
+) -> None:
     cost = compute_cost(
-        model, input_tokens=in_tok, output_tokens=out_tok, reasoning_tokens=reason_tok, system=system
+        model,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        reasoning_tokens=reason_tok,
+        system=system,
     )
     if cost is None:
         span.set_attribute(semconv.TRACEMETER_COST_UNKNOWN, True)

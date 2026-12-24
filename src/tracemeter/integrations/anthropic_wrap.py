@@ -1,12 +1,12 @@
 """Auto-instrumentation for the `anthropic` client.
 
-    from anthropic import Anthropic
-    from tracemeter.integrations.anthropic_wrap import instrument_anthropic
+from anthropic import Anthropic
+from tracemeter.integrations.anthropic_wrap import instrument_anthropic
 
-    client = Anthropic()
-    instrument_anthropic(client)
+client = Anthropic()
+instrument_anthropic(client)
 
-    client.messages.create(...)  # now traced automatically
+client.messages.create(...)  # now traced automatically
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ def _extract_model(kwargs: dict) -> Optional[str]:
     return kwargs.get("model")
 
 
-def _extract_usage(response: Any) -> tuple[int, int, int]:
+def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     usage = getattr(response, "usage", None)
     if usage is None:
-        return (0, 0, 0)
+        return None
     input_tokens = getattr(usage, "input_tokens", 0) or 0
     output_tokens = getattr(usage, "output_tokens", 0) or 0
     return (input_tokens, output_tokens, 0)

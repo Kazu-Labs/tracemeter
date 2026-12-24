@@ -1,8 +1,11 @@
 import pytest
 
-fastapi = pytest.importorskip("fastapi")
-
-from fastapi.testclient import TestClient
+try:
+    from fastapi.testclient import TestClient
+except ModuleNotFoundError as exc:
+    if exc.name != "fastapi":
+        raise
+    pytest.skip("requires the server extra", allow_module_level=True)
 
 from tracemeter.server.app import create_app
 from tracemeter.server.otlp import parse_export_request_json
@@ -123,7 +126,7 @@ def _sample_payload_protobuf():
         ExportTraceServiceRequest,
     )
     from opentelemetry.proto.common.v1.common_pb2 import AnyValue, KeyValue
-    from opentelemetry.proto.trace.v1.trace_pb2 import ResourceSpans, ScopeSpans, Span, Status
+    from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
     request = ExportTraceServiceRequest()
     resource_spans = request.resource_spans.add()

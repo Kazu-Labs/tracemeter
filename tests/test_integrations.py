@@ -283,3 +283,72 @@ async def test_instrument_litellm_async_records_span_and_cost(tmp_path):
     assert attrs["gen_ai.system"] == "litellm"
     assert attrs["gen_ai.usage.input_tokens"] == 300
     assert attrs["gen_ai.usage.output_tokens"] == 120
+
+
+def test_stream_combines_cumulative_anthropic_events(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    client = FakeAnthropicClient()
+    client.messages.create = lambda **kwargs: iter(
+        [
+            SimpleNamespace(
+                message=SimpleNamespace(usage=SimpleNamespace(input_tokens=500, output_tokens=1))
+            ),
+            SimpleNamespace(usage=SimpleNamespace(output_tokens=40)),
+        ]
+    )
+    instrument_anthropic(client, tracer=tracer)
+    list(client.messages.create(model="claude-haiku-4-5", stream=True))
+    attrs = store.export_spans()[0]["attributes"]
+    assert attrs["gen_ai.usage.input_tokens"] == 500
+    assert attrs["gen_ai.usage.output_tokens"] == 40
+    assert attrs["tracemeter.cost.usd"] > 0
+
+
+def test_openai_reasoning_is_part_of_completion_total(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    client = FakeOpenAIClient()
+    usage = SimpleNamespace(
+        prompt_tokens=0,
+        completion_tokens=100,
+        completion_tokens_details=SimpleNamespace(reasoning_tokens=80),
+    )
+    client.chat.completions.create = lambda **kwargs: SimpleNamespace(usage=usage)
+    instrument_openai(client, tracer=tracer)
+    client.chat.completions.create(model="gpt-4o-mini")
+    attrs = store.export_spans()[0]["attributes"]
+    assert attrs["tracemeter.usage.reasoning_tokens"] == 80
+    assert attrs["tracemeter.cost.usd"] == 0.00006
+
+
+def test_missing_usage_is_unpriced(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    client = FakeOpenAIClient()
+    client.chat.completions.create = lambda **kwargs: iter([SimpleNamespace(usage=None)])
+    instrument_openai(client, tracer=tracer)
+    list(client.chat.completions.create(model="gpt-4o-mini", stream=True))
+    attrs = store.export_spans()[0]["attributes"]
+    assert attrs["tracemeter.cost.unknown"] is True
+    assert "tracemeter.cost.usd" not in attrs
+
+
+async def test_async_sdk_method_with_sync_argument_validator(tmp_path):
+    import functools
+
+    tracer, store = make_tracer(tmp_path)
+
+    async def create(**kwargs):
+        assert tracer.current_span() is not None
+        return SimpleNamespace(usage=SimpleNamespace(prompt_tokens=40, completion_tokens=5))
+
+    @functools.wraps(create)
+    def validate(**kwargs):
+        assert "messages" in kwargs
+        return create(**kwargs)
+
+    client = FakeOpenAIClient()
+    client.chat.completions.create = validate
+    instrument_openai(client, tracer=tracer)
+    await client.chat.completions.create(model="gpt-4o-mini", messages=[])
+    assert store.stats()["tokens"] == 45
+    assert store.stats()["total_cost_usd"] > 0
+    assert tracer.current_span() is None

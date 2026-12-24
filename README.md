@@ -3,68 +3,65 @@
 [![CI](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml/badge.svg)](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tracemeter.svg)](https://pypi.org/project/tracemeter/)
 
-Local-first, zero-infra cost & latency dashboard for LLM pipelines — built on [OpenTelemetry GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), not competing with them.
+**Find expensive model calls, slow steps, and failed runs on your own machine.** TraceMeter records LLM pipelines in SQLite and serves a local dashboard. The core Python library has no required dependencies. You can also send traces from an existing OpenTelemetry SDK.
 
-OTel standardized the *schema* for LLM telemetry (`gen_ai.*` attributes). It deliberately ships no collector, no cost layer, and no UI for a solo developer to just run. TraceMeter is that missing piece: a single `pip install` gets you OTel-GenAI-compliant tracing, a local SQLite store, automatic cost calculation, and a dashboard — no collector, no exporter config, no account signup.
+## Try the dashboard
 
-**See it with zero setup, no API keys:**
+Use Python 3.9+ in a virtual environment. No API key is required for the demo.
 
-```
-pip install "tracemeter[server]"
+```sh
+python -m pip install "tracemeter[server]>=0.3.0"
 tracemeter demo
 ```
 
-Seeds ~2 weeks of realistic synthetic pipeline runs (multiple models and providers, a run comparison, an error, a streaming call) and opens the dashboard on it. Point it at your own traces once you like what you see: `tracemeter serve` reads `~/.tracemeter/traces.db` instead.
+Open the address printed in your terminal (normally http://127.0.0.1:8765). The demo generates two weeks of sample runs in memory. It needs no API keys and makes no model calls. From a source checkout, install with `python -m pip install -e ".[server]"` instead.
 
-**Instrument your own pipeline:**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.0/docs/dashboard-dark.png">
+  <img alt="TraceMeter demo showing daily spending, costs by model, and recent traces" src="https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.0/docs/dashboard-light.png">
+</picture>
+
+| Question | Where to look |
+| --- | --- |
+| Why did spending drop? | In **Overview**, switch between Cost and Traces. Select a model in the legend to see its runs. |
+| What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to see its error and timing. |
+| Did the model switch help? | Search for `rag_pipeline`. Select an older GPT-4o run, then a newer GPT-4o mini run. Choose **Compare** to see the change from the first selection to the second. Selections persist across pages and filters. |
+| Which step costs the most? | In **Costs**, group by step. Switch to model or day for a different breakdown. |
+
+The dashboard follows your device theme. Use the sun or moon button to save a preference in this browser. The book button opens the setup guide.
+
+## Record your first run
+
+Stop the demo with Ctrl+C. Run this Python example in the same environment.
 
 ```python
-from openai import OpenAI
-import tracemeter
+import tracemeter as tm
 
-client = tracemeter.instrument_openai(OpenAI())
+@tm.trace()
+def prepare():
+    return "Hello, TraceMeter!"
 
-with tracemeter.span("my_pipeline"):
-    client.chat.completions.create(model="gpt-4o-mini", messages=[...])
+with tm.span("first_run"):
+    print(prepare())
 ```
 
-```
+```sh
 tracemeter serve
 ```
 
-Opens a local dashboard at `http://127.0.0.1:8765` showing cost and latency broken down by run, step, and model — waterfall view per trace, cost breakdown by model, run-vs-run comparison, CSV/JSON export.
+Open **first_run** to see both timed steps. A **trace** is one run, and a **span** is one step. Both `@tm.trace()` and `tm.span()` support async code. This example records timing only. To record costs, wrap your model client as shown below.
 
-## Why
+### Working with local data
 
-1. **A product, not just a spec.** OTel GenAI conventions describe the shape of the data; you still need a collector + backend + UI to see anything. TraceMeter is that consumer, ready to run locally in minutes.
-2. **A cost layer.** OTel captures token counts as attributes and stops there. TraceMeter ships a maintained, PR-friendly pricing table and computes cost automatically from standard `gen_ai.usage.*` attributes.
-3. **A fast path to first insight.** No collector to stand up, no exporter to configure, no backend to connect. `pip install tracemeter` to a cost-annotated dashboard in minutes.
-4. **Interoperable by construction.** Every span TraceMeter emits follows `gen_ai.*` naming, so the same data is portable to Datadog, Grafana/Tempo, Jaeger, or any OTLP-compatible backend. TraceMeter isn't a silo.
+- **Find the database.** Run `tracemeter where`. By default the SDK and server use `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both processes to change it. Use **Refresh** after recording more runs.
+- **Save sample data.** Run `tracemeter demo --no-serve --db sample.db` and reopen with `tracemeter serve --db sample.db`. Choose a new filename each time. The default in-memory demo discards data when stopped.
+- **Read the totals.** A filter matches a whole trace if any step matches the name or model. Time ranges use the start of the trace. Charts group days in UTC, while the trace list and custom date inputs use your local time. **Export** includes every matching span across all pages.
+- **Understand costs.** Estimates use reported token counts and the [bundled prices](src/tracemeter/pricing/prices.json). Unpriced calls are excluded. Check current provider rates before making billing decisions. Cached, batch, and tiered pricing may differ.
+- **Keep traces private.** The dashboard and ingestion API have no authentication. Keep the default loopback binding. Review attributes and exception messages before sharing a database or export.
 
-## Status
+## Connect a model client
 
-Early / pre-alpha, but functional end-to-end. Working today:
-
-- Core SDK: `@trace` / `tracemeter.span()`, nested spans, SQLite storage
-- Auto-instrumentation for `openai`, `anthropic`, `litellm` client instances (sync + async, streaming included)
-- LangChain callback handler (`TraceMeterCallbackHandler`), works across any LangChain chat model integration (OpenAI, Anthropic, Bedrock, Vertex AI, etc.)
-- LlamaIndex callback handler (Python 3.10+), same idea via LlamaIndex's `CallbackManager`
-- Pricing engine with a versioned, PR-friendly table; unknown models fail open
-- Local dashboard (`tracemeter serve`): stat-tile overview (total cost, traces, errors, avg latency), waterfall view with expandable per-span attributes, cost breakdown by model, run comparison, filtering, CSV/JSON export
-- OTLP/HTTP ingest (`POST /v1/traces`, both protobuf and JSON) so any OTel-instrumented app can use TraceMeter as a backend without its own SDK
-- MCP server (`tracemeter mcp`, Python 3.10+) exposing trace/cost data as tools for MCP-aware agents like Claude Code
-
-Published on PyPI; not yet used in production anywhere — see [Issues](https://github.com/Kazu-Labs/tracemeter/issues) and `PRD.md` for the roadmap, or [CHANGELOG.md](CHANGELOG.md) for what's shipped since the last release.
-
-## Install
-
-```
-pip install "tracemeter[all]"
-```
-
-Extras: `[openai]`, `[anthropic]`, `[langchain]`, `[llamaindex]` (Python 3.10+), `[server]` (dashboard), `[otlp]` (OTLP ingest), `[all]` (everything). For local development: `git clone` + `pip install -e ".[all]"`.
-
-## Quickstart
+Install the extras you use. For example, run `python -m pip install "tracemeter[server,openai]"`. The example below makes a paid call and requires `OPENAI_API_KEY` in your environment.
 
 ```python
 from openai import OpenAI
@@ -83,9 +80,9 @@ with tracemeter.span("summarize_doc"):
 tracemeter serve
 ```
 
-Traces land in `~/.tracemeter/traces.db` (override with `TRACEMETER_DB_PATH`); the dashboard reads from there. No collector, no exporter config, no account.
+For Anthropic, install the `anthropic` extra and use `tm.instrument_anthropic(client)`. For LiteLLM, install `litellm` and call `tm.instrument_litellm(litellm)` once before using the module. These helpers instrument existing clients in place.
 
-`instrument_openai`/`instrument_anthropic` work the same way against `AsyncOpenAI`/`AsyncAnthropic` -- including streaming, where token usage and time-to-first-token are captured as the async iterator is consumed:
+For streaming, consume the entire iterator so TraceMeter can finish the span. Request usage explicitly for OpenAI. Run this example inside an async function.
 
 ```python
 from openai import AsyncOpenAI
@@ -103,7 +100,7 @@ async with tracemeter.span("summarize_doc"):
 
 ## LangChain
 
-Instead of wrapping a client instance, LangChain integrations go through its callback handler API, which works across any LangChain-supported chat model:
+Install `python -m pip install "tracemeter[langchain,server]" langchain-openai` for this example. Pass the callback handler to your chat model.
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -138,9 +135,10 @@ Requires `pip install "tracemeter[llamaindex]"` (Python 3.10+, matching `llama-i
 
 ## Using TraceMeter without its own SDK
 
-Point any OTel SDK's OTLP exporter at a running `tracemeter serve` instance:
+Install `tracemeter[server,otlp]` for protobuf support. Run `tracemeter serve`, then configure your application’s OTLP/HTTP exporter.
 
 ```
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8765
 ```
 
@@ -173,12 +171,6 @@ Add it to any MCP client's config (Claude Desktop's `claude_desktop_config.json`
 
 Or run it directly for testing: `tracemeter mcp` (talks stdio JSON-RPC; not meant to be run interactively). Add `--db /path/to/traces.db` to point it at a specific trace database.
 
-## Core concepts
-
-- **Spans** are OTel-GenAI-compliant: `gen_ai.system`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, etc., plus TraceMeter-specific extensions (`tracemeter.cost.usd`, `tracemeter.latency_ms`) namespaced so they never collide with future upstream additions.
-- **Storage** is local SQLite by default (`~/.tracemeter/traces.db`, override with `TRACEMETER_DB_PATH`). No infra required.
-- **Pricing** is a versioned JSON table (`src/tracemeter/pricing/prices.json`). Unknown models fail open: cost shows as "unknown," never silently wrong. PRs to keep it current are welcome.
-
 ## Contributing
 
 Pricing table updates are the easiest and most valuable contribution — see `src/tracemeter/pricing/prices.json`. It's a plain JSON file: add a model, open a PR. See [CONTRIBUTING.md](CONTRIBUTING.md) for details and the dev setup.
@@ -190,4 +182,4 @@ pytest
 
 ## License
 
-Apache 2.0
+[Apache 2.0](LICENSE). The dashboard bundles [Inter](src/tracemeter/server/static/inter-LICENSE.txt) under the SIL Open Font License.
