@@ -1,6 +1,10 @@
 # Contributing
 
-## Pricing table corrections (the easiest and most valuable contribution)
+## Pricing corrections
+
+Run `tracemeter prices status` to identify the active source before reporting a discrepancy. A custom `TRACEMETER_PRICING_PATH` takes precedence. If updates are enabled, try `tracemeter prices refresh` and compare with the [LiteLLM feed](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). Changes to the bundled table only affect models missing from that feed while automatic pricing is active.
+
+### Bundled rates
 
 `src/tracemeter/pricing/prices.json` is a plain JSON file: USD per 1,000,000 tokens, grouped by provider. If a price is wrong, stale, or a model is missing:
 
@@ -12,11 +16,13 @@ Prompt-caching, batch, and regional pricing multipliers aren't modeled yet -- ba
 
 ## Code changes
 
-```
+Use a fresh virtual environment. Use Python 3.12 for the full integration suite. The CI matrix also tests 3.9 and 3.11. If you have enabled automatic pricing locally, use a clean user profile for repeatable bundled-price tests.
+
+```sh
 git clone https://github.com/Kazu-Labs/tracemeter.git
 cd tracemeter
-pip install -e ".[dev,server,otlp]"
-pytest
+python -m pip install -e ".[dev,server,otlp]"
+python -m pytest -q
 ```
 
 - New integrations (a framework, a provider client) belong in `src/tracemeter/integrations/`, following the shape of the existing ones -- see `openai_wrap.py` for the "monkeypatch a client's create method" pattern or `langchain_wrap.py`/`llamaindex_wrap.py` for the "hook a framework's own callback/event system" pattern, whichever fits.
@@ -25,7 +31,7 @@ pytest
 
 ## Reporting a bug
 
-Include the smallest reproduction you can, which integration is involved, and `python -c "import tracemeter; print(tracemeter.__version__)"`. The bug report issue template will prompt for this.
+Include the smallest reproduction you can, the integration involved, and the output of `tracemeter --version`. Remove API keys and private data from examples. The bug report issue template will prompt for this.
 
 ## Dashboard checks
 

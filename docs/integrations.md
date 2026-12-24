@@ -1,0 +1,112 @@
+# TraceMeter integrations
+
+[Start with the local demo](../README.md#try-the-dashboard) or connect an existing application below. Use the same Python environment and database for your app and `tracemeter serve`. Run the dashboard in a separate terminal, then refresh it after recording a trace. Model requests use your provider account and may incur charges.
+
+## Anthropic
+
+Install `python -m pip install "tracemeter[server,anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
+
+```python
+from anthropic import Anthropic
+import tracemeter as tm
+
+client = tm.instrument_anthropic(Anthropic())
+with tm.span("greeting"):
+    result = client.messages.create(
+        model="claude-haiku-4-5",
+        max_tokens=32,
+        messages=[{"role": "user", "content": "Say hello in Italian."}],
+    )
+print(result.content[0].text)
+```
+
+The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
+
+## OpenAI streaming
+
+Install `python -m pip install "tracemeter[server,openai]"` and set `OPENAI_API_KEY`. For [synchronous Chat Completions](../README.md#connect-your-model-client), see the quickstart. Request usage explicitly for streaming. Consume the entire stream so TraceMeter can record the final usage event.
+
+```python
+import asyncio
+from openai import AsyncOpenAI
+import tracemeter as tm
+
+async def main():
+    async with AsyncOpenAI() as client:
+        tm.instrument_openai(client)
+        async with tm.span("streaming_reply"):
+            stream = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": "Name three trees."}],
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+            async for chunk in stream:
+                if chunk.choices:
+                    print(chunk.choices[0].delta.content or "", end="")
+
+asyncio.run(main())
+```
+
+## LiteLLM
+
+Install `python -m pip install "tracemeter[server]" litellm`. Call the helper once before using `litellm.completion` or `litellm.acompletion`. This example uses `OPENAI_API_KEY`.
+
+```python
+import litellm
+import tracemeter as tm
+
+tm.instrument_litellm(litellm)
+litellm.completion(model="gpt-4o-mini", messages=[{"role": "user", "content": "Hello"}])
+```
+
+## LangChain
+
+Install `python -m pip install "tracemeter[langchain,server]" langchain-openai`. This example uses `OPENAI_API_KEY`. For another provider, attach the handler to its chat model.
+
+```python
+from langchain_openai import ChatOpenAI
+from tracemeter.integrations.langchain_wrap import TraceMeterCallbackHandler
+
+llm = ChatOpenAI(model="gpt-4o-mini", callbacks=[TraceMeterCallbackHandler()])
+llm.invoke("Hello")
+```
+
+## LlamaIndex
+
+Install `python -m pip install "tracemeter[llamaindex,server]"` on Python 3.10+. Register the handler before constructing your existing LLM or embedding pipeline, then run that pipeline.
+
+```python
+from llama_index.core import Settings
+from tracemeter.integrations.llamaindex_wrap import TraceMeterCallbackHandler
+
+Settings.callback_manager.add_handler(TraceMeterCallbackHandler())
+```
+
+## OpenTelemetry
+
+Install `python -m pip install "tracemeter[server,otlp]"` and run `tracemeter serve`. For an app with a configured OTLP/HTTP exporter, set the following environment variables before launching the app.
+
+```sh
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8765
+```
+
+The traces endpoint accepts protobuf and JSON at `POST /v1/traces`. If you use the trace-specific variable `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, include the full `/v1/traces` path. Provide `gen_ai.request.model` or `gen_ai.response.model` and token usage attributes such as `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` to estimate costs.
+
+## MCP
+
+Install `python -m pip install "tracemeter[mcp]"` on Python 3.10+. Add the following to your MCP client's server configuration. Use an absolute path to the TraceMeter executable if the client runs outside your virtual environment.
+
+```json
+{
+  "mcpServers": {
+    "tracemeter": {
+      "command": "tracemeter",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The client starts the server over stdio. It can call `list_traces`, `get_trace`, `cost_summary`, `compare_two_traces`, and `lookup_model_price`. To choose a database, use `["mcp", "--db", "/path/to/traces.db"]`. Only connect trusted clients because trace attributes can contain sensitive information.

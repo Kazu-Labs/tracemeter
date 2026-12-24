@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tracemeter"
-version = "0.3.0"
-description = "Local-first, zero-infra cost & latency dashboard for LLM pipelines, built on OpenTelemetry GenAI conventions"
+version = "0.3.1"
+description = "Trace LLM costs, latency, and failures in a local dashboard with SQLite storage and OpenTelemetry support."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
@@ -73,6 +73,8 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/Kazu-Labs/tracemeter"
 Repository = "https://github.com/Kazu-Labs/tracemeter"
+Documentation = "https://github.com/Kazu-Labs/tracemeter#readme"
+Changelog = "https://github.com/Kazu-Labs/tracemeter/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Kazu-Labs/tracemeter/issues"
 "Blog post" = "https://kazulabs.com/blog/tracemeter-otel-gap.html"
 

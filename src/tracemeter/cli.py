@@ -109,6 +109,38 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_prices(args: argparse.Namespace) -> int:
+    import os
+
+    from tracemeter.pricing import updates
+
+    root = updates.directory()
+    marker = root / "enabled"
+    path = root / "prices.json"
+    try:
+        if args.action == "disable":
+            marker.unlink(missing_ok=True)
+        elif args.action in ("enable", "refresh"):
+            updates.refresh(path)
+            if args.action == "enable":
+                marker.touch()
+        enabled = marker.is_file()
+    except updates.UPDATE_ERRORS as exc:
+        print(f"Could not update prices: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Automatic pricing: {'enabled' if enabled else 'disabled'}")
+    if os.environ.get("TRACEMETER_PRICING_PATH"):
+        print("TRACEMETER_PRICING_PATH overrides automatic and bundled prices.")
+    table = updates.cached(path)
+    if table:
+        count = sum(len(rows) for rows in table["models"].values())
+        print(f"LiteLLM cache: {count} models, downloaded {table['as_of']} UTC")
+    elif enabled:
+        print("No valid cache. Using bundled rates until the next successful refresh.")
+    return 0
+
+
 def _cmd_where(args: argparse.Namespace) -> int:
     print(default_db_path())
     return 0
@@ -147,6 +179,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Save without serving (default: demo.db beside your trace database)",
     )
     demo.set_defaults(func=_cmd_demo)
+
+    prices = subparsers.add_parser(
+        "prices",
+        help="Manage automatic OpenAI and Anthropic pricing updates",
+        description="Manage optional LiteLLM pricing downloads. No API key is required.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "enable   Download standard rates and check daily during use.\n"
+            "status   Show the current setting and last download (default).\n"
+            "refresh  Download rates now without changing the setting.\n"
+            "disable  Stop automatic checks and use bundled rates.\n\n"
+            "TRACEMETER_PRICING_PATH overrides bundled and downloaded prices."
+        ),
+    )
+    prices.add_argument(
+        "action", choices=["enable", "disable", "status", "refresh"], default="status", nargs="?"
+    )
+    prices.set_defaults(func=_cmd_prices)
 
     where = subparsers.add_parser("where", help="Print the default trace DB path")
     where.set_defaults(func=_cmd_where)
