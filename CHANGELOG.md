@@ -2,6 +2,11 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.3.2] - 2026-12-24
+
+### Documentation
+- Added a 22-second dashboard demo, an MP4 download, and steps to compare cost and latency across two sample runs. The Python package behaves the same as 0.3.1.
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

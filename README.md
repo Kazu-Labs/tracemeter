@@ -89,7 +89,7 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 
 ## Automatic pricing updates
 
-**New in 0.3.1.** TraceMeter uses [bundled rates](https://github.com/Kazu-Labs/tracemeter/blob/main/src/tracemeter/pricing/prices.json) offline by default. To keep OpenAI and Anthropic rates up to date, run this once under the user account that records your traces.
+TraceMeter uses [bundled rates](https://github.com/Kazu-Labs/tracemeter/blob/main/src/tracemeter/pricing/prices.json) offline by default. To keep OpenAI and Anthropic rates up to date, run this once under the user account that records your traces.
 
 ```sh
 tracemeter prices enable
