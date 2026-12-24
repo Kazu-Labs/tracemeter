@@ -2,6 +2,12 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.3.1] - 2026-12-24
+
+### Added
+- Opt-in daily OpenAI and Anthropic rate updates from LiteLLM with a local cache and bundled offline fallback. Run `tracemeter prices enable` once.
+- Expanded the quickstart and in-app guide with pricing setup, troubleshooting, and [integration examples](docs/integrations.md).
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

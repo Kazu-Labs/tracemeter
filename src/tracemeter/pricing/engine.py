@@ -67,6 +67,7 @@ def _find_model_rate(system: Optional[str], model: str, table: dict) -> Optional
 class PricingEngine:
     def __init__(self, prices_path: Optional[str] = None):
         self._path = prices_path or _prices_path()
+        self._use_updates = not prices_path and not os.environ.get("TRACEMETER_PRICING_PATH")
 
     def reload(self) -> None:
         _load_prices.cache_clear()
@@ -81,8 +82,15 @@ class PricingEngine:
     ) -> Optional[float]:
         if not model:
             return None
-        table = _load_prices(self._path)
-        rate = _find_model_rate(system, model, table)
+        rate = None
+        if self._use_updates:
+            from tracemeter.pricing.updates import active_prices
+
+            current = active_prices()
+            if current:
+                rate = _find_model_rate(system, model, current)
+        if rate is None:
+            rate = _find_model_rate(system, model, _load_prices(self._path))
         if rate is None:
             return None
         input_cost = (input_tokens / 1_000_000) * rate.get("input", 0.0)

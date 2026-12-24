@@ -44,6 +44,8 @@ with tm.span("first_run"):
 <p>Start <code>tracemeter serve</code> and open the printed URL. If the demo is running, stop it with Ctrl+C first. Refresh after each run.</p>
 <h3>See model costs</h3>
 <p>Wrap an existing client with <code>tm.instrument_openai(client)</code> or <code>tm.instrument_anthropic(client)</code> before making calls. Prices are estimates in USD. Unpriced calls are excluded from cost totals.</p>
+<h3>Keep prices current</h3>
+<p>TraceMeter uses bundled prices by default. Run <code>tracemeter prices enable</code> to download LiteLLM’s community rates for OpenAI and Anthropic and check daily during use. No API key is required. Run <code>tracemeter prices status</code> to check the cache or <code>tracemeter prices disable</code> to return to bundled rates. Recorded costs stay unchanged.</p>
 <h3>Explore the demo</h3>
 <p>Run <code>tracemeter demo</code> for synthetic traces in memory. Choose a model to find its runs. Select two traces to compare steps, or filter by Error to investigate failures.</p>
 <p>Use <code>tracemeter where</code> to find the default database. Keep the server local. Exports can contain sensitive attributes.</p>`;
