@@ -5,7 +5,11 @@
 
 **See which model calls cost the most, where your pipeline slows down, and why a run failed.** TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
 
-[Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+[Try the demo](#try-the-dashboard) · [Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+
+![TraceMeter compares two sample runs of the same pipeline. The GPT-4o mini run cost 93% less and finished 982 ms sooner than the GPT-4o run.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/tracemeter-demo.gif)
+
+[Download the demo (MP4, 22 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/tracemeter-demo.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-dark.png)
 
 ## Try the dashboard
 
@@ -18,15 +22,16 @@ tracemeter demo
 
 Open the URL printed in your terminal, usually [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls.
 
-![TraceMeter showing daily spend, cost by model, and recent traces](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-light.png)
+**Recreate the comparison in the video**
 
-[See dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-dark.png) · Use the sun or moon button to save a theme in your browser.
+1. Under **Cost by model**, select **gpt-4o**. Check the box beside the first `rag_pipeline` run.
+2. Switch the model filter to **gpt-4o-mini**. Check the first `rag_pipeline` run in the new results.
+3. Click **Compare**. The last column shows how much each step's cost and latency changed.
 
 | Question | Try this in the demo |
 | --- | --- |
 | Why did spending drop? | On **Overview**, switch between Cost and Traces. Select a model in the legend to see its runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
-| Did switching models help? | Search for `rag_pipeline`. Filter by `gpt-4o` and check a run. Switch to `gpt-4o-mini`, check another, and choose **Compare**. The change is the second run minus the first. |
 | Which step costs the most? | In **Costs**, choose By step. Switch to model or day for a different breakdown. |
 
 ## Record your first run
