@@ -53,6 +53,7 @@ def check(page, folder, process):
     expect(watch).to_contain_text("Waiting for the first step")
     (folder / "start").touch()
     expect(steps).to_have_count(1)
+    expect(watch.locator(".takeaway")).to_have_count(0)
     page.click("#live")
     (folder / "next").touch()
     wait_for(folder / "recorded", process)
@@ -65,6 +66,9 @@ def check(page, folder, process):
     (folder / "finish").touch()
     expect(steps).to_have_count(3)
     expect(watch.locator("h2")).to_contain_text("Complete")
+    expect(watch.locator(".takeaway")).to_contain_text("Highest cost")
+    watch.locator("[data-step]").click()
+    expect(watch.locator("details[open]")).to_contain_text("answer")
 
 
 def main():

@@ -27,6 +27,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 from tracemeter.compare import compare_traces
+from tracemeter.demo import priced_example
 from tracemeter.insights import analyze
 from tracemeter.projects import project_name
 from tracemeter.report import render_report
@@ -124,10 +125,17 @@ def create_app(
 
     @app.get("/api/traces/{trace_id}")
     def get_trace(trace_id: str):
-        spans = app.state.store.get_trace_spans(trace_id)
-        if not spans:
+        detail = app.state.store.trace_detail(trace_id)
+        if not detail["spans"]:
             return JSONResponse({"error": "trace not found"}, status_code=404)
-        return {"trace_id": trace_id, "spans": spans}
+        return detail
+
+    app.get("/api/example")(priced_example)
+
+    @app.get("/api/watch")
+    def watch(trace_id: str):
+        # A live trace may be waiting for its first completed span.
+        return app.state.store.trace_detail(trace_id)
 
     @app.get("/api/previous-success")
     def previous_success(trace_id: str):
@@ -135,11 +143,10 @@ def create_app(
 
     @app.get("/api/compare")
     def compare(trace_a: str, trace_b: str):
-        spans_a = app.state.store.get_trace_spans(trace_a)
-        spans_b = app.state.store.get_trace_spans(trace_b)
-        if not spans_a or not spans_b:
+        result = compare_traces(app.state.store, trace_a, trace_b)
+        if not result["a"]["span_count"] or not result["b"]["span_count"]:
             return JSONResponse({"error": "one or both traces not found"}, status_code=404)
-        return compare_traces(app.state.store, trace_a, trace_b)
+        return result
 
     @app.get("/api/stats")
     def stats(filters: dict = Depends(trace_filters)):
@@ -166,6 +173,8 @@ def create_app(
         return {
             "spent": stats["total_cost_usd"],
             "unknown": stats["unknown_cost_span_count"],
+            "unmeasured": stats["unmeasured_runs"],
+            "priced_steps": stats["priced_steps"],
             "since": start.isoformat(),
         }
 

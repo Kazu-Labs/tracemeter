@@ -95,7 +95,7 @@ function renderRuns(runs, total) {
  <td><button class="plain trace">${icon("trace")}<span>${esc(r.name)}</span></button></td>
  <td><span class="badge ${r.error_count ? "bad" : ""}">${r.error_count ? "Error" : "Success"}</span></td>
  <td>${r.span_count}</td><td>${count(r.tokens)}</td><td>${ms(latency(r))}</td>
- <td>${r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
+ <td>${r.unmeasured ? "No cost data" : r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
  <td title="${new Date(r.start_time * 1000).toISOString()}">${date(r.start_time)}</td><td>${explorer ? '<button class="plain bookmark"></button>' : icon("next")}</td></tr>`,
     )
     .join("");
@@ -136,7 +136,7 @@ function renderCosts(rows) {
         (r) => `<tr>
  <td>${group === "model" ? `<button class="plain">${esc(r.key)}${icon("right")}</button>` : esc(r.key)}</td>
  <td>${count(r.call_count)}</td><td>${ms(r.avg_latency_ms)}</td><td>${count(r.unknown_cost_count)}</td>
- <td>${r.call_count === r.unknown_cost_count ? "—" : money(r.cost_usd)}</td></tr>`,
+ <td>${!r.priced_steps ? "—" : money(r.cost_usd)}</td></tr>`,
       )
       .join("") ||
     '<tr><td colspan="5">No model calls. Try grouping by step.</td></tr>';
@@ -257,6 +257,7 @@ async function refresh(automatic = false) {
     $("#charts").hidden = !overview;
     $("#runs").hidden = !overview && !explorer;
     $("#metrics").hidden = insights;
+    $("#costCoverage").hidden = insights || !stats.unmeasured_runs;
     $("#insights").hidden = !insights;
     $("#breakdown").hidden = view !== "costs";
     if (insights)

@@ -4,6 +4,10 @@ Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https:/
 
 ## [0.9.0] - Unreleased
 
+- Distinguish missing cost data, unpriced calls and explicit zero prices. Cost checks now fail on runs without prices by default. Use `--require-model-calls` to check capture independently.
+- Try an isolated priced example in the dashboard. Open a recorded trace to inspect the most expensive step or diagnose missing usage and rates.
+- Choose one task for projections, model simulation and group comparisons. Estimates show how many runs contributed.
+
 - Reopen a recorded run with `serve --open --last`, `--last-error` or `--trace ID`. A failed `run --open` prints a command for the exact trace and preserves the exit code.
 - Jump to the failed step and compare with the previous successful run of the same task. On small screens the comparison fits each step on its own row.
 - Open a live timeline of a single Python script or module with `tracemeter run --open app.py`. The server listens on loopback and accepts `--port 0` for a free port.

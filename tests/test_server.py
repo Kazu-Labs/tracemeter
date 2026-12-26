@@ -264,6 +264,8 @@ def test_budget_utc_boundaries(tmp_path, monkeypatch):
     assert c.get("/api/budget?period=daily").json() == {
         "spent": 3,
         "unknown": 1,
+        "unmeasured": 0,
+        "priced_steps": 1,
         "since": "2025-02-02T00:00:00+00:00",
     }
     assert c.get("/api/budget?period=monthly").json()["spent"] == 5
@@ -437,3 +439,13 @@ def test_previous_success_only_uses_complete_earlier_runs_of_same_task(client):
     baseline = c.get("/api/previous-success", params={"trace_id": "target"}).json()
     assert baseline["trace_id"] == "previous"
     assert baseline["error_count"] == 0 and "attributes" not in baseline
+
+
+def test_priced_example_is_isolated(client):
+    c, _ = client
+    before = c.get("/api/stats").json()
+    example = c.get("/api/example").json()
+    assert example["measurements"][-1]["known_cost"] == 0.0045
+    assert c.get("/api/stats").json() == before
+    assert c.get("/api/traces/sample").status_code == 404
+    assert c.get("/api/watch?trace_id=sample").json()["spans"] == []

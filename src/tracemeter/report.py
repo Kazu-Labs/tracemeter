@@ -38,7 +38,7 @@ def render_report(data: dict, *, include_names: bool = False) -> str:
     for index, p in enumerate(pipelines, 1):
         name = escape(p["name"]) if include_names else f"Pipeline {index:02d}"
         share = 100 * p["cost_usd"] / total["cost_usd"] if total["cost_usd"] else 0
-        cost = _money(p["cost_usd"]) if p["priced"] or p["cost_usd"] else "—"
+        cost = _money(p["cost_usd"]) if p["measured"] else "—"
         if p["priced"] < p["runs"]:
             cost += " *"
         rows.append(f"""<tr><th scope="row">{name}</th>
@@ -51,6 +51,10 @@ def render_report(data: dict, *, include_names: bool = False) -> str:
     notes = []
     if data["unknown"]:
         notes.append(f"* Unpriced spans excluded from spend: {data['unknown']:,}.")
+    if total["unmeasured"]:
+        notes.append(
+            f"* {total['unmeasured']:,} of {total['runs']:,} runs had no recorded model call or cost. Their spend is unknown."
+        )
     if total["completed"] < total["runs"]:
         notes.append(f"Latency covers {total['completed']:,} completed runs.")
     privacy = "Pipeline names included." if include_names else "Pipeline names hidden."
@@ -61,7 +65,7 @@ def render_report(data: dict, *, include_names: bool = False) -> str:
         dates=dates,
         runs=f"{total['runs']:,}",
         tokens=f"{total['tokens']:,}",
-        spend=_money(total["cost_usd"]),
+        spend=_money(total["cost_usd"]) if total["measured"] else "—",
         p95=_duration(total["p95_ms"]),
         failed=f"{total['errors']:,}",
         rows="".join(rows),

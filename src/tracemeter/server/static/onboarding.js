@@ -1,5 +1,5 @@
 import { $, icon } from "./ui.js";
-import { open } from "./details.js";
+import { open, pricedExample } from "./details.js";
 
 const demo = document.body.dataset.budgetScope === "demo";
 const custom = document.body.dataset.customDb === "true";
@@ -39,13 +39,14 @@ with tm.span("first_run"):
     with tm.span("prepare"):
         print("Hello, TraceMeter!")`)}
   ${snippet(project ? `python -m tracemeter run --project ${project} first_run.py` : "python first_run.py")}
-  <p>Open <strong>first_run</strong> and expand <strong>prepare</strong>. Expect zero cost because the script makes no model calls.</p>`;
+  <p>Open <strong>first_run</strong> and expand <strong>prepare</strong>. This script records timing only. A dash means no price was recorded.</p>`;
 
 function guide() {
   open(
     "Getting started",
     `
     ${demo ? `<p>Stop the demo with Ctrl+C. Install TraceMeter in your app’s Python environment if needed. To install the GitHub preview, run the following command.</p>${snippet('python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main"')}` : ""}
+    <button id="guideSample">Try a priced example</button>
     <h3>Trace an existing script</h3>${record}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
     <p>Run <code>tracemeter doctor</code> to check your setup. Press Ctrl+C to stop the dashboard after a successful run. To revisit a failed run, use the command printed in your terminal.</p>
@@ -67,6 +68,7 @@ function guide() {
     <details><summary>Find your data</summary><p>TraceMeter stores traces in local SQLite. Run <code>tracemeter where${project ? " --project " + project : ""}</code> to find your database. When using <code>--db</code>, use the same file for recording and serving. Keep the server local and review raw exports before sharing.</p></details>
   `,
   );
+  $("#guideSample").onclick = pricedExample;
 }
 $("#guide").onclick = guide;
 
@@ -80,11 +82,13 @@ export function firstRun() {
     <p>Run a Python script in a second terminal. TraceMeter times the run and records supported OpenAI and Anthropic calls.</p>
     ${record}
     <div class="start-actions">
-      ${custom ? "" : '<button id="example">Try a no-key example</button>'}
+      <button id="pricedExample">Try a priced example</button>
+      ${custom ? "" : '<button class="plain" id="example">Run a Python example</button>'}
       <button id="setup" class="plain">Setup guide ${icon("right")}</button>
     </div>
     <small role="status">Waiting for your first trace. This page updates automatically.</small>`;
   $("#setup").onclick = guide;
+  $("#pricedExample").onclick = pricedExample;
   if (!custom)
     $("#example").onclick = () => open("Try a no-key example", example);
 }

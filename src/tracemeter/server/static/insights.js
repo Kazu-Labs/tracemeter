@@ -15,7 +15,10 @@ function field(id, label) {
   return `<label class="analysis-field">${label}<span class="control"><select id="${id}"></select>${icon("down")}</span></label>`;
 }
 
-function findings({ driver, trend, failure, unknown, pipelines }, showTraces) {
+function findings(
+  { driver, trend, failure, unknown, totals, pipelines },
+  showTraces,
+) {
   const items = [];
   if (driver) {
     items.push([
@@ -68,10 +71,16 @@ function findings({ driver, trend, failure, unknown, pipelines }, showTraces) {
     (item, i) => (box.children[i].onclick = () => showTraces(item[4], item[5])),
   );
   const coverage = $("#coverage");
-  coverage.hidden = !unknown;
-  coverage.textContent = unknown
-    ? `${plural(unknown, "unpriced span")} excluded from known spend. Group costs use fully priced runs only.`
-    : "";
+  coverage.hidden = pipelines.length === 1 || (!unknown && !totals.unmeasured);
+  coverage.textContent =
+    [
+      totals.unmeasured
+        ? `${plural(totals.unmeasured, "run")} without cost data`
+        : "",
+      unknown ? plural(unknown, "unpriced step") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ") + ". Cost averages exclude affected runs.";
 }
 
 function simulator({ sources, rates, skipped }) {
@@ -174,57 +183,46 @@ function simulator({ sources, rates, skipped }) {
   };
 }
 
-function compareGroups({ pipelines }) {
+function compareGroups(pipelines, task) {
   const box = $("#groups");
   box.innerHTML = `<div class="heading"><h2>Compare groups</h2></div>
-    ${field("pipeline", "Pipeline")}
     <div id="groupInputs" class="fields">${field("groupA", "Group A")}${field("groupB", "Group B")}</div>
     <div id="groupResult" aria-live="polite"></div>`;
-  const pipeline = $("#pipeline"),
-    a = $("#groupA"),
+  const a = $("#groupA"),
     b = $("#groupB");
-  const all = pipelines.length;
-  options(
-    pipeline,
-    [...pipelines.map((p) => p.name), ...(all > 1 ? ["All pipelines"] : [])],
-    pipelines[0].groups.length > 1 || all === 1 ? 0 : all,
+  const byPipeline = !task;
+  const groups = task ? task.groups : pipelines;
+  const labels = groups.map((g) =>
+    byPipeline
+      ? g.name
+      : g.period || g.models.join(" + ") || "No generation model",
   );
-  function load() {
-    const byPipeline = pipeline.selectedIndex === all;
-    const groups = byPipeline
-      ? pipelines
-      : pipelines[pipeline.selectedIndex].groups;
-    const labels = groups.map((g) =>
-      byPipeline
-        ? g.name
-        : g.period || g.models.join(" + ") || "No generation model",
-    );
-    const result = $("#groupResult");
-    $("#groupInputs").hidden = groups.length < 2;
-    if (groups.length < 2) {
-      result.innerHTML =
-        "<p>Record at least two runs of a pipeline to compare earlier and recent runs.</p>";
-      return;
-    }
-    options(a, labels);
-    options(b, labels, 1);
-    function draw() {
-      const left = groups[a.selectedIndex],
-        right = groups[b.selectedIndex];
-      const row = (name, metric, fmt, unit = "") => {
-        const x = metric(left),
-          y = metric(right);
-        let change = "—";
-        if (x != null && y != null) {
-          const diff = unit ? y - x : x ? y / x - 1 : y ? null : 0;
-          if (diff != null)
-            change =
-              (diff > 0 ? "+" : diff < 0 ? "−" : "") +
-              pct(Math.abs(diff)).replace("%", unit || "%");
-        }
-        return `<tr><td>${name}</td><td>${x == null ? "—" : fmt(x)}</td><td>${y == null ? "—" : fmt(y)}</td><td>${change}</td></tr>`;
-      };
-      result.innerHTML = `<div class="scroll"><table><thead><tr><th>Per run</th><th>A · ${plural(left.runs, "run")}</th><th>B · ${plural(right.runs, "run")}</th><th>Change</th></tr></thead>
+  const result = $("#groupResult");
+  $("#groupInputs").hidden = groups.length < 2;
+  if (groups.length < 2) {
+    result.innerHTML =
+      "<p>Record at least two runs of this task to compare earlier and recent runs.</p>";
+    return;
+  }
+  options(a, labels);
+  options(b, labels, 1);
+  function draw() {
+    const left = groups[a.selectedIndex],
+      right = groups[b.selectedIndex];
+    const row = (name, metric, fmt, unit = "") => {
+      const x = metric(left),
+        y = metric(right);
+      let change = "—";
+      if (x != null && y != null) {
+        const diff = unit ? y - x : x ? y / x - 1 : y ? null : 0;
+        if (diff != null)
+          change =
+            (diff > 0 ? "+" : diff < 0 ? "−" : "") +
+            pct(Math.abs(diff)).replace("%", unit || "%");
+      }
+      return `<tr><td>${name}</td><td>${x == null ? "—" : fmt(x)}</td><td>${y == null ? "—" : fmt(y)}</td><td>${change}</td></tr>`;
+    };
+    result.innerHTML = `<div class="scroll"><table><thead><tr><th>Per run</th><th>A · ${plural(left.runs, "run")}</th><th>B · ${plural(right.runs, "run")}</th><th>Change</th></tr></thead>
         <tbody>${row("Avg. cost", (g) => g.avg_cost, money)}
         ${row("Median latency", (g) => g.median_ms, ms)}
         ${row("P95 latency", (g) => g.p95_ms, ms)}
@@ -238,32 +236,48 @@ function compareGroups({ pipelines }) {
         ${left.period ? "<small>Equal halves by start time. An odd middle run is left out.</small>" : ""}
         ${[left, right].some((g) => g.priced !== g.runs) ? `<small>Priced runs: A ${left.priced}/${left.runs} · B ${right.priced}/${right.runs}</small>` : ""}
         ${Math.min(left.runs, right.runs) < 5 ? "<small>Small sample. Interpret differences with care.</small>" : ""}`;
-    }
-    let previousA = 0,
-      previousB = 1;
-    a.onchange = b.onchange = (e) => {
-      if (a.selectedIndex === b.selectedIndex) {
-        if (e.target === a) b.selectedIndex = previousA;
-        else a.selectedIndex = previousB;
-      }
-      previousA = a.selectedIndex;
-      previousB = b.selectedIndex;
-      draw();
-    };
-    draw();
   }
-  pipeline.onchange = load;
-  load();
+  let previousA = 0,
+    previousB = 1;
+  a.onchange = b.onchange = (e) => {
+    if (a.selectedIndex === b.selectedIndex) {
+      if (e.target === a) b.selectedIndex = previousA;
+      else a.selectedIndex = previousB;
+    }
+    previousA = a.selectedIndex;
+    previousB = b.selectedIndex;
+    draw();
+  };
+  draw();
 }
 export function renderInsights(data, showTraces) {
   const previous = [
     ...document.querySelectorAll("#insights select, #insights input"),
   ].map((el) => [el.id, el.selectedOptions?.[0]?.text ?? el.value]);
   findings(data, showTraces);
-  taskCost(data.pipelines);
-  const preview = simulator(data);
-  advice(data.recommendations, preview, showTraces);
-  compareGroups(data);
+  let preview;
+  const scopes = [...data.pipelines];
+  if (scopes.length > 1) scopes.push({ name: "All tasks", ...data.totals });
+  taskCost(scopes, (index) => {
+    const task = data.pipelines[index];
+    preview = simulator({ ...(task || data), rates: data.rates });
+    compareGroups(data.pipelines, task);
+  });
+  // Suggestions cover the full date range. Open the task containing all
+  // suggested calls, or the combined view when they span several tasks.
+  advice(
+    data.recommendations,
+    (item) => {
+      const task = $("#task");
+      const index = data.pipelines.findIndex((p) =>
+        p.sources.some((s) => s.model === item.model && s.calls === item.calls),
+      );
+      task.selectedIndex = index < 0 ? scopes.length - 1 : index;
+      task.onchange();
+      preview(item);
+    },
+    showTraces,
+  );
   for (const [id, value] of previous) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -353,10 +367,10 @@ function advice(items, preview, showTraces) {
   show(0);
 }
 
-function taskCost(pipelines) {
+function taskCost(pipelines, selectScope) {
   const box = $("#tasks");
   box.innerHTML = `<h2>Cost per task</h2>
-  <div class="task-line">${field("task", "Task (trace name)")}
+  <div class="task-line">${field("task", "Task")}
    <label class="analysis-field">Expected runs<input id="volume" type="text" inputmode="numeric" value="10,000" autocomplete="off"></label>
    <div id="projection" role="status"></div></div>
    <small id="sample"></small>`;
@@ -371,20 +385,49 @@ function taskCost(pipelines) {
     ),
   );
   function calculate() {
-    const { avg_cost: avg, priced, runs } = pipelines[task.selectedIndex];
+    const {
+      avg_cost: avg,
+      priced,
+      runs,
+      unmeasured,
+      missing_price,
+      missing_usage,
+    } = pipelines[task.selectedIndex];
     const raw = volume.value.trim(),
       n = Number(raw.replaceAll(",", ""));
     const valid = validVolume(raw);
     volume.setAttribute("aria-invalid", String(!valid));
-    $("#sample").textContent =
-      `Uses ${count(priced)} of ${plural(runs, "run")} with complete pricing, including failures. Assumes similar usage and rates.`;
+    $("#sample").textContent = [
+      priced
+        ? `Based on ${count(priced)} of ${plural(runs, "run")}.`
+        : "No fully priced runs.",
+      unmeasured
+        ? "No model calls or costs detected in " +
+          plural(unmeasured, "run") +
+          ". Check your setup with tracemeter doctor."
+        : "",
+      missing_usage
+        ? "Missing token usage. Request usage and finish reading streams."
+        : "",
+      missing_price
+        ? "Check model IDs and rates with tracemeter prices status."
+        : "",
+      priced && priced < 5
+        ? "Small sample. Record more runs to refine the estimate."
+        : "",
+      priced >= 5 && priced === runs
+        ? "Includes failures. Assumes similar usage and rates."
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const out = $("#projection");
     if (!valid) {
       out.textContent = "Enter 1 to 1,000,000,000 runs.";
       return;
     }
     if (!priced) {
-      out.textContent = "No fully priced runs. Check your model rates.";
+      out.textContent = "Estimate unavailable.";
       return;
     }
     out.innerHTML = [
@@ -398,8 +441,12 @@ function taskCost(pipelines) {
       )
       .join("");
   }
-  task.onchange = volume.oninput = calculate;
-  calculate();
+  volume.oninput = calculate;
+  task.onchange = () => {
+    calculate();
+    selectScope(task.selectedIndex);
+  };
+  task.onchange();
 }
 function validVolume(raw) {
   const n = Number(raw.replaceAll(",", ""));

@@ -30,13 +30,14 @@ export async function checkBudget() {
   request = new AbortController();
   const { signal } = request;
   try {
-    const { spent, unknown } = await get(
+    const { spent, unknown, unmeasured, priced_steps } = await get(
       "budget",
       { period: budget.period },
       signal,
     );
     if (signal.aborted) return;
     // Match the eight decimal places stored for USD, including 0.04 / 0.05.
+    const missing = priced_steps === 0 && (unknown || unmeasured);
     const ratio = Math.round(spent * 1e8) / Math.round(budget.limit * 1e8);
     const level = ratio >= 1 ? "over" : ratio >= 0.8 ? "near" : "normal";
     const title =
@@ -49,9 +50,9 @@ export async function checkBudget() {
             : "Monthly budget";
     const pct = Math.floor(ratio * 100);
     status.dataset.level = level;
-    status.innerHTML = `<b>${title}</b><span>${money(spent)} of ${money(budget.limit)} · ${budget.period === "daily" ? "Today" : "This month"} (UTC)${unknown ? ` · ${unknown} unpriced` : ""}</span>
+    status.innerHTML = `<b>${title}</b><span>${missing ? "—" : money(spent)} of ${money(budget.limit)} · ${budget.period === "daily" ? "Today" : "This month"} (UTC)${unknown ? ` · ${unknown} unpriced` : ""}${unmeasured ? ` · ${unmeasured} without cost data` : ""}</span>
       <div class="bar"><span style="width:${Math.min(100, ratio * 100)}%"></span></div>
-      <b>${pct}%</b><button class="plain">Edit</button>`;
+      <b>${missing ? "—" : pct + "%"}</b><button class="plain">Edit</button>`;
     status.querySelector("button").onclick = configure;
   } catch (e) {
     if (signal.aborted) return;

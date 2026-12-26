@@ -18,6 +18,8 @@ python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tra
 python -m tracemeter demo --open
 ```
 
+The commands above install the **v0.9.0 GitHub preview**. For the published PyPI version, use `python -m pip install "tracemeter[server]"` and `python -m tracemeter demo`. The live timeline, task projections and capture checks below require the preview.
+
 Choose **Compare models** and then **See estimate**. Choose **Trace your app** when you’re ready to try your own script. If you started with uvx, use the pip install command above in your app’s environment first. Omit `--open` to copy the local URL yourself.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
@@ -29,6 +31,8 @@ Choose **Compare models** and then **See estimate**. Choose **Trace your app** w
 ## Try the dashboard
 
 The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
+
+**Want to see just one run?** Choose **Getting started → Try a priced example**. The sample shows why a reply costs $0.0045 and what 1,000 similar replies would cost. It uses fixed example rates, makes no requests to a model and leaves your database and budget unchanged.
 
 **Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures. This also works with just `python -m pip install tracemeter`. Without the dashboard dependencies, `demo` shows the same summary and prints the dashboard install command.
 
@@ -44,7 +48,7 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 | What will my next 10,000 runs cost? | **Insights → Cost per task** shows the average and cost per 1,000 runs. Pick a trace name and change **Expected runs**. The estimate uses fully priced runs, including failures, and assumes similar usage and rates. |
 | What changed over time? | **Overview** shows daily cost, traces, and latency. In **Insights**, a pipeline with just one model group compares earlier and recent runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
-| Which step costs the most? | In **Costs**, choose By step. To compare two specific runs, check both in **Traces** and select **Compare**. |
+| Which step costs the most? | Open a successful priced run and choose **Review step** to inspect its highest cost. For totals, choose **Costs → By step**. To compare two specific runs, check both in **Traces** and select **Compare**. |
 
 ## Trace an existing Python script
 
@@ -67,19 +71,19 @@ tracemeter serve --open --trace TRACE_ID
 **Inspect step** opens the failed step in the timeline. **Compare with last success** appears when the same task has an earlier successful run in this database. TraceMeter matches the exact root name and skips incomplete and overlapping runs. A failure may stop early, so check which steps ran before comparing total cost or time.
 
 - **Group related work.** With `--open`, the script or module name identifies the task. Use `tracemeter run --open --name reply app.py` for a more specific name.
-- **Find a run.** Press `/` to search by trace or step name. Select a model or status, then use **Filters** for error text, duration in milliseconds or cost in USD. Cost ranges exclude traces with unpriced calls. Exports keep every step of each matching trace.
+- **Find a run.** Press `/` to search by trace or step name. Select a model or status, then use **Filters** for error text, duration in milliseconds or cost in USD. Cost ranges exclude traces with missing cost data or unpriced calls. Exports keep every step of each matching trace.
 - **Come back later.** Open a trace and choose **Save** or **Copy local link**. Use **Saved** in Traces to revisit up to 100 bookmarks per database in this browser. Local links require a running dashboard with the same database, host and port. They contain a trace ID and grant no access on their own.
 
 For scripts and CI, omit `--open` to finish immediately. In a terminal, **run** prints elapsed time, model calls, tokens, failures and known spend to stderr. Unknown prices stay separate. Use `--summary` before the script to force output in a log or `--no-summary` for silence. By default, redirected stderr stays quiet. Your script keeps its stdout and exit code.
 
-Use `tracemeter run --name orders python -m my_app` to group calls under one run. Arguments after the script or module go to your program. For LiteLLM, use `tracemeter run --provider litellm app.py`. [Launcher details](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#run-without-code-changes) cover supported clients and process boundaries.
+Use `tracemeter run --name orders python -m my_app` to group calls under one run. In CI, specify `--name` so even a script with no detected model calls leaves a trace for `check`. Arguments after the script or module go to your program. For LiteLLM, use `tracemeter run --provider litellm app.py`. [Launcher details](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#run-without-code-changes) cover supported clients and process boundaries.
 
 **Try it without an API key.** Save [offline.py](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/examples/offline.py) in an empty directory. It uses the OpenAI SDK with a simulated local reply and synthetic usage. Run these commands there, then open `tracemeter.html` in your browser.
 
 ```sh
 python -m pip install "openai>=1.66.0"
 tracemeter run --db run.db --name orders offline.py
-tracemeter check --db run.db --max-cost 0.01
+tracemeter check --db run.db --require-model-calls --max-cost 0.01
 tracemeter report --db run.db
 ```
 
@@ -121,7 +125,7 @@ python first_run.py
 tracemeter serve
 ```
 
-Open **first_run** and expand **prepare** to see the timing and span attributes. This example has no model calls, so zero cost is expected. Both the decorator and context manager support async Python.
+Open **first_run** and expand **prepare** to see the timing and span attributes. This example records timing only. A dash under **Known cost** means no price was recorded. Both the decorator and context manager support async Python.
 
 ## Connect your model client
 
@@ -152,6 +156,16 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 
 [Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. For the Python library alone, install `tracemeter` without extras. The core has no required dependencies.
 
+### Understand missing costs
+
+| What you see | What it means |
+| --- | --- |
+| **$0.00** | A zero price was recorded. It counts toward the average. |
+| **No cost data** | Only timing and status were captured. Check `tracemeter doctor`, the Python environment and client integration. Raw HTTP and subprocesses need separate instrumentation. |
+| **Unpriced** | A step is missing a usable price. Open the run to check usage and rates. For streams, request token usage and read to the end. |
+
+Known spend sums recorded prices. Projections exclude runs with missing costs and show how many runs contributed. TraceMeter cannot detect an uninstrumented request inside an otherwise priced run. Check the recorded call count against what your script should make.
+
 ## Check costs in CI and share results
 
 Compare two recorded batches before merging a change. Use the same workload in each. The comparison shows average cost, median latency, P95 latency and error rate. Add limits to fail CI on a regression.
@@ -173,7 +187,7 @@ tracemeter report --db sample.db -o summary.html
 tracemeter check --db sample.db --name rag_pipeline --max-cost 0.20 --max-p95-ms 3000
 ```
 
-Open `summary.html` in your browser. Lower the cost limit to `0.01` to see a failed check. Cost checks also fail on unpriced calls by default. The [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md) covers GitHub Actions, comparisons with a baseline, token and error limits, and JSON output.
+Open `summary.html` in your browser. Lower the cost limit to `0.01` to see a failed check. Cost checks fail by default if a run has no cost data or contains an unpriced call. If every run should make a model call, add `--require-model-calls`. The [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md) covers GitHub Actions, comparisons with a baseline, token and error limits, and JSON output.
 
 ## Automatic pricing updates
 
@@ -198,7 +212,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 - **Storage.** Run `tracemeter where` to find the default database, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both the application and dashboard environments to change it.
 - **Privacy.** The dashboard and ingestion API have no authentication. Keep the default loopback binding. Review span attributes and exception messages before sharing a database or export.
 - **Filters and exports.** Name and model filters match whole traces. Time ranges use the trace start. Charts group days in UTC. The trace list and custom date inputs use local time. Export includes matching spans across all pages.
-- **Reading Insights.** The dashboard groups traces by the name of their root step. Groups use the set of generation models in a run. Cost averages use fully priced runs. The simulator uses priced generation calls with recorded token counts across the selected dates. The latency finding compares equal halves of at least three successful runs each and highlights changes of 10% or more. An odd middle run is skipped.
+- **Reading Insights.** The dashboard groups traces by the name of their root step. Groups use the set of generation models in a run. Cost averages use fully priced runs. The **Task** selector controls the projection, simulator and comparison together. Choose **All tasks** to compare pipelines. The simulator uses priced generation calls with recorded token counts. Findings and suggestions cover the selected dates. The latency finding compares equal halves of at least three successful runs each and highlights changes of 10% or more. An odd middle run is skipped.
 - **Saved demos.** Run `tracemeter demo --no-serve --db sample.db` with a new filename. Reopen it with `tracemeter serve --db sample.db`.
 
 ## Troubleshooting

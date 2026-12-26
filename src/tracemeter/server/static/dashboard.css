@@ -1605,3 +1605,31 @@ td .plain.bookmark {
     font-weight: 600;
   }
 }
+
+.takeaway {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 0;
+  margin-top: 14px;
+  border-block: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.takeaway strong {
+  font-weight: 580;
+  font-size: 14px;
+}
+.takeaway p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.takeaway button {
+  height: 32px;
+  font-size: 12px;
+}
+#costCoverage {
+  display: block;
+  margin: 0;
+}

@@ -32,7 +32,8 @@ async function load(title, path, params, render, ready) {
     const data = await get(path, params, signal);
     if (signal.aborted) return;
     body.innerHTML = render(data);
-    if (data.trace_id) wireTrace(body, data, signal);
+    if (path === "example") wireSteps(body);
+    else if (data.trace_id) wireTrace(body, data, signal);
     ready?.();
   } catch (e) {
     if (e.name !== "AbortError") body.textContent = e.message;
@@ -55,17 +56,22 @@ function failure(spans) {
   </section>`;
 }
 
+function wireSteps(box) {
+  for (const inspect of box.querySelectorAll("[data-step]")) {
+    const step = box.querySelectorAll("details")[Number(inspect.dataset.step)];
+    inspect.onclick = () => {
+      step.open = true;
+      step.querySelector("summary").focus();
+      step.scrollIntoView({ block: "nearest" });
+    };
+  }
+}
+
 export async function wireTrace(box, { trace_id, spans }, signal) {
   traceActions(box, trace_id);
-  const inspect = box.querySelector(".inspect");
-  if (!inspect) return;
-  const step = box.querySelectorAll("details")[Number(inspect.dataset.step)];
-  inspect.onclick = () => {
-    step.open = true;
-    step.querySelector("summary").focus();
-    step.scrollIntoView({ block: "nearest" });
-  };
+  wireSteps(box);
   const baseline = box.querySelector(".baseline");
+  if (!baseline) return;
   const root = spans.find((s) => !s.parent_span_id);
   if (!root) return;
   try {
@@ -75,9 +81,6 @@ export async function wireTrace(box, { trace_id, spans }, signal) {
       trace_id,
       name: root.name,
       start_time: root.start_time,
-      has_unknown_cost: spans.some(
-        (s) => s.attributes["tracemeter.cost.unknown"],
-      ),
     };
     baseline.hidden = false;
     baseline.title =
@@ -88,31 +91,70 @@ export async function wireTrace(box, { trace_id, spans }, signal) {
   }
 }
 
-export function waterfall({ trace_id, spans }) {
+function takeaway(spans, measurements, total) {
+  const missing = measurements.findIndex((m) => m.unpriced);
+  let title, hint, index;
+  if (missing >= 0) {
+    const m = measurements[missing];
+    const a = spans[missing].attributes;
+    const usage =
+      m.model_call &&
+      a["gen_ai.usage.input_tokens"] == null &&
+      a["gen_ai.usage.output_tokens"] == null;
+    title = usage ? "Missing token usage" : "Missing price";
+    hint = usage
+      ? "Request token usage from your provider and read streams to the end."
+      : "Check the model ID and available rates with <code>tracemeter prices status</code>.";
+    index = missing;
+  } else if (!measurements.some((m) => m.model_call)) {
+    title = "No model calls detected";
+    hint =
+      (measurements.some((m) => m.known_cost != null)
+        ? "Only manually recorded costs are shown."
+        : "Only timing and status were recorded.") +
+      " If you expected calls, run <code>tracemeter doctor</code>. Raw HTTP and child processes need their own instrumentation.";
+  } else if (total > 0) {
+    index = measurements.reduce(
+      (largest, m, i) =>
+        m.known_cost > (measurements[largest]?.known_cost ?? 0) ? i : largest,
+      -1,
+    );
+    const amount = measurements[index].known_cost;
+    const a = spans[index].attributes;
+    title =
+      "Highest cost · " +
+      esc(
+        a["gen_ai.request.model"] ||
+          a["gen_ai.response.model"] ||
+          spans[index].name,
+      );
+    hint = `${money(amount)} · ${Math.round((100 * amount) / total)}% of known spend`;
+  } else {
+    title = "Zero cost recorded";
+    hint = "All recorded calls have a price of $0.00.";
+  }
+  return `<section class="takeaway"><div><strong>${title}</strong><p>${hint}</p></div>${index == null ? "" : `<button data-step="${index}">Review step</button>`}</section>`;
+}
+
+export function waterfall({ trace_id, spans, measurements }, active = false) {
   const start = Math.min(...spans.map((s) => s.start_time));
   const end = Math.max(...spans.map((s) => s.end_time ?? s.start_time));
   const duration = end - start;
-  const total = spans.reduce(
-    (sum, s) => sum + Number(s.attributes["tracemeter.cost.usd"] || 0),
-    0,
-  );
-  const unknown = spans.filter(
-    (s) => s.attributes["tracemeter.cost.unknown"],
-  ).length;
+  const priced = measurements.filter((m) => m.known_cost != null);
+  const total = priced.reduce((sum, m) => sum + m.known_cost, 0);
+  const unknown = measurements.some((m) => m.unpriced);
   const parents = new Map(spans.map((s) => [s.span_id, s.parent_span_id]));
-  const calls = spans.filter(
-    ({ attributes: a }) =>
-      a["gen_ai.request.model"] || a["gen_ai.response.model"],
-  );
+  const calls = spans.filter((s, i) => measurements[i].model_call);
   const slowest = calls.reduce(
     (slow, s) => (!slow || latency(s) > latency(slow) ? s : slow),
     null,
   );
   const failures = spans.filter((s) => s.status === "error").length;
-  const cost =
-    unknown && !total
+  const cost = !priced.length
+    ? unknown
       ? "Unpriced"
-      : money(total) + (unknown ? " + unpriced" : "");
+      : "—"
+    : money(total) + (unknown ? " + unpriced" : "");
   return `<div class="run-numbers">
   <div><small>Known cost</small><strong>${cost}</strong></div>
   <div><small>Model calls</small><strong>${calls.length}</strong></div>
@@ -120,15 +162,15 @@ export function waterfall({ trace_id, spans }) {
   <div><small>Failed steps</small><strong class="${failures ? "bad" : ""}">${failures}</strong></div>
   </div>
   <small>${date(start)} · ${spans.length} ${spans.length === 1 ? "step" : "steps"} · ${ms(duration * 1000)} · ${esc(trace_id)}</small>
- ${failure(spans)}
+ ${failure(spans)}${active || (failures && !unknown) ? "" : takeaway(spans, measurements, total)}
  <h3>Timeline</h3><p>Expand a step to inspect its attributes.</p>${spans
-   .map((s) => {
+   .map((s, i) => {
      const attrs = s.attributes;
      const model =
        attrs["gen_ai.request.model"] || attrs["gen_ai.response.model"] || "";
-     const cost = attrs["tracemeter.cost.unknown"]
+     const cost = measurements[i].unpriced
        ? "Unpriced"
-       : money(attrs["tracemeter.cost.usd"]);
+       : money(measurements[i].known_cost);
      const left = duration ? ((s.start_time - start) / duration) * 100 : 0;
      const width = duration ? (latency(s) / 1000 / duration) * 100 : 0;
      let depth = 0;
@@ -143,6 +185,18 @@ export function waterfall({ trace_id, spans }) {
    })
    .join("")}`;
 }
+export function pricedExample() {
+  load(
+    "Sample · Reply to a customer",
+    "example",
+    {},
+    (data) => `
+    <p>This simulated reply used 1,000 input and 200 output tokens. At the sample rates, 1,000 similar replies would cost <strong>$4.50</strong>.</p>
+    <small>No API calls. This example stays out of your traces and budget.</small>
+    ${waterfall(data)}`,
+  );
+}
+
 export function detail(run) {
   load(run.name, "traces/" + encodeURIComponent(run.trace_id), {}, waterfall);
 }
@@ -166,11 +220,11 @@ export function compare([a, b], recovery = false) {
    ${data.steps.map((s) => row(s.name + (s.only_in ? " (only " + s.only_in.toUpperCase() + ")" : ""), s["a_" + field], s["b_" + field], s["b_" + field] - s["a_" + field])).join("")}
    </tbody></table></div>`;
       }
-      const warning =
-        a.has_unknown_cost || b.has_unknown_cost
-          ? '<p class="warn">Unpriced calls excluded. Cost changes may be incomplete.</p>'
-          : "";
-      const cost = `<h3>Known cost</h3>${warning}${table("cost_usd", money)}`;
+      const cost =
+        "<h3>Known cost</h3>" +
+        (data.delta.cost_usd == null
+          ? "<p>Cost comparison unavailable. Both runs need recorded prices for all detected calls.</p>"
+          : table("cost_usd", money));
       const timing = `<h3>Latency</h3>${table("latency_ms", ms)}`;
       if (recovery) {
         const missing = data.steps

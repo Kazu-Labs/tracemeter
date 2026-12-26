@@ -55,6 +55,10 @@ def list_projects(args):
             with closing(SqliteStore(path, read_only=True)) as store:
                 stats = store.stats()
             spend = f"${stats['total_cost_usd']:.6f}"
+            if not stats["priced_steps"]:
+                spend = "—"
+            if stats["unmeasured_runs"]:
+                spend += f" ({stats['unmeasured_runs']} without cost data)"
             if stats["unknown_cost_span_count"]:
                 spend += " + unpriced"
             rows.append((path.stem, stats["trace_count"], stats["error_trace_count"], spend))
