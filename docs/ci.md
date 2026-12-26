@@ -5,7 +5,7 @@ Use a fresh SQLite file for each run. Record the same inputs each time so the co
 ## Try it without an API key
 
 ```sh
-python -m pip install --upgrade "tracemeter>=0.7.0"
+python -m pip install --upgrade "tracemeter>=0.8.0"
 tracemeter demo --db sample.db --no-serve
 tracemeter check --db sample.db --name rag_pipeline --max-cost 0.20 --max-p95-ms 3000
 tracemeter report --db sample.db -o sample.html
@@ -18,7 +18,7 @@ Open `sample.html` in a browser. The report works offline. Run the check again w
 Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
 
 ```yaml
-- run: python -m pip install "tracemeter>=0.7.0"
+- run: python -m pip install "tracemeter>=0.8.0"
 - name: Run evaluation
   run: tracemeter run evaluate.py
   env:
@@ -34,6 +34,20 @@ Add these steps after checkout, Python setup and installation of your project de
     path: summary.html
 ```
 
+## Compare two batches
+
+Use separate databases or projects for the same evaluation inputs before and after a change.
+
+```sh
+tracemeter compare --db current.db --baseline previous.db
+tracemeter compare --project candidate --baseline-project reference --json
+tracemeter check --db current.db --baseline previous.db --max-cost-increase-pct 10 --max-p95-increase-pct 15 --max-error-increase-pp 1
+```
+
+`compare` describes the differences and exits successfully if the comparison ran. `check` enforces the selected limits. The error rate change uses percentage points. A rise from 2% to 3% is one point. Cost and latency changes are relative percentages. When a zero baseline becomes positive, the table says “from zero” and the JSON change is null. A zero baseline permits no increase in percentage-based checks.
+
+Unpriced spans make the cost comparison unavailable. Incomplete timings suppress latency comparisons. Other metrics remain visible. The table always marks partial costs unavailable, even when an explicit `--allow-unpriced` permits a CI check against known spend.
+
 ## Choose limits
 
 | Option | Measurement |
@@ -42,12 +56,14 @@ Add these steps after checkout, Python setup and installation of your project de
 | `--max-avg-cost` | Recorded USD per run |
 | `--max-p95-ms` | Nearest-rank P95 of end-to-end run latency in milliseconds. Incomplete runs fail this check. |
 | `--max-errors` | Number of runs containing at least one error |
+| `--baseline previous.db --max-p95-increase-pct 15` | Allow P95 latency to rise by up to 15%. Both batches need complete timings. |
+| `--baseline previous.db --max-error-increase-pp 1` | Allow the failed-run rate to rise by up to one percentage point. |
 | `--max-tokens` | Total reported input and output tokens |
 | `--baseline previous.db --max-cost-increase-pct 10` | Allow average cost per run to increase by up to 10% over a previous database. A zero baseline allows zero spend. |
 
 Limits are inclusive. Exit code **0** means all checks passed, **1** means a check failed, and **2** means invalid input or no matching runs. Add `--json` for machine-readable measurements and results. Costs come from the recorded spans. A cost check fails on unpriced calls in either database unless you explicitly choose `--allow-unpriced`, which uses known spend only.
 
-Both commands support `--name` (case-insensitive step substring) and `--model` (exact model). Filters also apply to the baseline. Use the same instrumentation and pricing assumptions for both runs.
+All three commands support `--name` (case-insensitive step substring) and `--model` (exact model). Filters also apply to the baseline. Use the same instrumentation and pricing assumptions for both runs.
 
 ## Share the results
 

@@ -3,9 +3,13 @@ import { open } from "./details.js";
 
 const demo = document.body.dataset.budgetScope === "demo";
 const custom = document.body.dataset.customDb === "true";
-const script = custom
-  ? 'python -m tracemeter run --db "PATH_TO_DB" --name first_run app.py'
-  : "python -m tracemeter run --name first_run app.py";
+const project = document.body.dataset.project;
+if (project) $(".source").title = "Project · " + project;
+const script = project
+  ? `python -m tracemeter run --project ${project} --name first_run app.py`
+  : custom
+    ? 'python -m tracemeter run --db "PATH_TO_DB" --name first_run app.py'
+    : "python -m tracemeter run --name first_run app.py";
 
 function snippet(code) {
   return `<div class="snippet"><pre>${code}</pre><button type="button" class="copy">Copy</button></div>`;
@@ -32,23 +36,27 @@ const example = `<p>Save this as <code>first_run.py</code>. Each timed step in a
 with tm.span("first_run"):
     with tm.span("prepare"):
         print("Hello, TraceMeter!")`)}
-  ${snippet("python first_run.py")}
+  ${snippet(project ? `python -m tracemeter run --project ${project} first_run.py` : "python first_run.py")}
   <p>Open <strong>first_run</strong> and expand <strong>prepare</strong>. Expect zero cost because the script makes no model calls.</p>`;
 
 function guide() {
   open(
     "Getting started",
     `
-    ${demo ? "<p>Stop the demo with Ctrl+C. The following commands record your own runs separately from the sample.</p>" : ""}
+    ${demo ? `<p>Stop the demo with Ctrl+C. If you used uvx, install TraceMeter in your app’s Python environment first.</p>${snippet('python -m pip install --upgrade "tracemeter[server]"')}` : ""}
     <h3>Trace an existing script</h3>${record}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
-    ${demo ? "<h3>View your traces</h3>" + snippet("python -m tracemeter serve") + "<p>Open the new URL printed in your terminal.</p>" : ""}
+    ${demo ? "<h3>View your traces</h3>" + snippet("python -m tracemeter serve --open") + "<p>The dashboard opens with your recorded data.</p>" : ""}
     ${custom ? "" : `<details><summary>Try a Python example without an API key</summary>${example}${demo ? "<p>Start the dashboard with <code>python -m tracemeter serve</code> after running the example.</p>" : ""}</details>`}
+    <details><summary>Track separate projects</summary>
+    <p>Replace <code>support</code> with a short lowercase name. Each project has its own local data and budget. Stop the running dashboard before starting another on the same port.</p>
+    ${snippet("tracemeter run --project support --name first_run app.py\ntracemeter serve --project support --open")}
+    <p>Run <code>tracemeter projects</code> to compare spend across projects.</p></details>
     <details><summary>Check prices and budgets</summary>
     <p>Insights estimates a model switch. Budget tracks spending in this database. Unpriced calls are excluded from totals.</p>
     <p>Bundled rates work offline. To download community rates from LiteLLM and check daily during use, run</p>${snippet("python -m tracemeter prices enable")}
     <p>Use <code>tracemeter prices status</code> to check or <code>tracemeter prices disable</code> to switch back. Recorded costs stay unchanged.</p></details>
-    <details><summary>Find your data</summary><p>TraceMeter stores traces in local SQLite. Run <code>tracemeter where</code> to find the default database. When using <code>--db</code>, use the same file for recording and serving. Keep the server local and review raw exports before sharing.</p></details>
+    <details><summary>Find your data</summary><p>TraceMeter stores traces in local SQLite. Run <code>tracemeter where${project ? " --project " + project : ""}</code> to find your database. When using <code>--db</code>, use the same file for recording and serving. Keep the server local and review raw exports before sharing.</p></details>
   `,
   );
 }
@@ -75,6 +83,9 @@ export function firstRun() {
 
 if (demo) {
   $("#tour").hidden = false;
+  $("#tour a").onclick = () => {
+    $("#period").value = "";
+  };
   $("#connect").onclick = guide;
   $("#failures").onclick = () => {
     $("#period").value = "";

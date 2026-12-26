@@ -287,3 +287,17 @@ def test_setup_instructions_follow_database_without_disclosing_path(tmp_path, mo
             assert filename not in html
         finally:
             store.close()
+
+
+def test_project_scopes_budget_and_setup(tmp_path):
+    pages = []
+    for project in ["support", "orders"]:
+        store = SqliteStore(tmp_path / f"{project}.db")
+        try:
+            pages.append(TestClient(create_app(store=store, project=project)).get("/").text)
+        finally:
+            store.close()
+    assert 'data-project="support"' in pages[0] and 'data-project="orders"' in pages[1]
+    assert 'data-custom-db="false"' in pages[0]
+    assert str(tmp_path) not in pages[0]
+    assert len({html.split('data-budget-scope="')[1].split('"')[0] for html in pages}) == 2

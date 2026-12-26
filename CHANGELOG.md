@@ -2,6 +2,14 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.8.0] - Unreleased
+
+- `run` prints a summary on interactive stderr. Use `--summary` or `--no-summary` before the script to override the default.
+- `demo --open` and `serve --open` launch the local dashboard after the server starts.
+- `--project` isolates databases and dashboard budgets. `tracemeter projects` lists known spending, failures and runs.
+- Insights suggests lower-cost model candidates and highlights large inputs, repeated calls, spikes and recent regressions.
+- `tracemeter compare` reports changes between databases or projects. CI checks support relative P95 latency and error-rate limits.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

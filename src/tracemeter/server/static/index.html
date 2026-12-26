@@ -14,7 +14,11 @@
     </script>
     <script type="module" src="/static/dashboard.js"></script>
   </head>
-  <body data-budget-scope="BUDGET_SCOPE" data-custom-db="CUSTOM_DB">
+  <body
+    data-budget-scope="BUDGET_SCOPE"
+    data-custom-db="CUSTOM_DB"
+    data-project="PROJECT_NAME"
+  >
     <header>
       <div class="wrap">
         <a class="brand" href="#overview"
@@ -111,6 +115,12 @@
         </section>
         <div id="insights" hidden>
           <section id="findings" aria-label="Key findings"></section>
+          <section
+            id="advice"
+            class="card"
+            aria-label="Recommendations"
+            hidden
+          ></section>
           <small id="coverage" hidden></small>
           <div class="analysis-grid">
             <section

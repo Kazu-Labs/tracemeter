@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import groupby
-from math import ceil, isfinite
+from math import ceil
 from statistics import median
 from typing import Optional
 
+from tracemeter.advice import Signals, generation, valid as _valid
 from tracemeter.pricing.engine import PricingEngine
+from tracemeter.regression import comparison
 from tracemeter.storage.sqlite_store import SqliteStore
 
 
@@ -53,10 +55,6 @@ def _trend(name: str, runs: list[_Run]) -> Optional[dict]:
     return {"name": name, "before_ms": before, "after_ms": after, "size": n}
 
 
-def _valid(value) -> bool:
-    return type(value) in (float, int) and isfinite(value) and value >= 0
-
-
 def _periods(runs: list[_Run]) -> list[dict]:
     """Fall back to a before/after comparison for single-model pipelines."""
     size = len(runs) // 2
@@ -68,6 +66,28 @@ def _periods(runs: list[_Run]) -> list[dict]:
     ]
 
 
+def _regression(pipelines):
+    """Flag large changes in recent history without inferring a code change."""
+    changes = []
+    for name, runs in pipelines.items():
+        n = min(len(runs) // 2, 50)
+        if n < 3:
+            continue
+
+        def batch(group):
+            return {"totals": _summary(group), "unknown": any(not r.priced for r in group)}
+
+        diff = comparison(batch(runs[-2 * n : -n]), batch(runs[-n:]))
+        changed = {}
+        for metric, threshold in (("avg_cost_usd", 20), ("p95_ms", 20), ("error_rate_pct", 10)):
+            row = diff["metrics"][metric]
+            if row["change"] is not None and round(row["change"], 6) >= threshold:
+                changed[metric] = row
+        if changed:
+            changes.append(dict(kind="regression", name=name, size=n, metrics=changed))
+    return max(changes, key=lambda c: (len(c["metrics"]), c["size"]), default=None)
+
+
 def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dict:
     """Group whole runs, but reprice only measured generation calls."""
     pipelines = defaultdict(list)
@@ -77,6 +97,7 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
     spend = Counter()
     skipped = 0
     unknown = 0
+    signals = Signals() if include_rates else None
     rows = store.analysis_rows(**filters)
     for _, spans in groupby(rows, key=lambda row: row["trace_id"]):
         trace = list(spans)
@@ -85,6 +106,8 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
         end = max((s["end_time"] for s in trace if s["end_time"] is not None), default=None)
         latency = (end - root["started"]) * 1000 if end is not None else None
         run = _Run(0, True, latency, bool(root["error_count"]), 0)
+        if signals:
+            signals.observe(name, trace)
         models = set()
         if run.failed:
             failures[name] += 1
@@ -101,12 +124,7 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
             elif model or s["unknown"] or inputs or outputs:
                 run.priced = False
                 unknown += 1
-            if (
-                not model
-                or "embed" in model.lower()
-                or s["operation"]
-                in ("embedding", "embeddings", "execute_tool", "tool", "retrieval", "rerank")
-            ):
+            if not generation(model, s["operation"]):
                 continue
             models.add(model)
             if not priced or not _valid(inputs) or not _valid(outputs) or inputs + outputs == 0:
@@ -132,6 +150,16 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
     trends = [_trend(name, pipelines[name]) for name in ordered]
     top_failure = failures.most_common(1)
     top_cost = spend.most_common(1)
+    rates = PricingEngine().generation_rates() if include_rates else []
+    measured = sorted(
+        [{"model": key, **value} for key, value in sources.items()],
+        key=lambda row: -row["cost"],
+    )
+    suggestions = signals.results(pipelines, measured, rates) if signals else []
+    if signals:
+        change = _regression(pipelines)
+        if change:
+            suggestions.append(change)
     return {
         "span_count": len(rows),
         "totals": _summary([r for runs in pipelines.values() for r in runs]),
@@ -153,10 +181,8 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
             else None
         ),
         "unknown": unknown,
-        "sources": sorted(
-            [{"model": key, **value} for key, value in sources.items()],
-            key=lambda row: -row["cost"],
-        ),
+        "sources": measured,
         "skipped": skipped,
-        "rates": PricingEngine().generation_rates() if include_rates else [],
+        "rates": rates,
+        "recommendations": suggestions,
     }

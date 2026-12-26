@@ -11,7 +11,9 @@ from contextlib import closing
 from pathlib import Path
 
 from tracemeter.insights import analyze
-from tracemeter.storage.sqlite_store import SqliteStore, default_db_path
+from tracemeter.projects import add_database, database, project_name, project_path
+from tracemeter.regression import comparison, print_comparison
+from tracemeter.storage.sqlite_store import SqliteStore
 
 
 def _limit(text):
@@ -30,7 +32,7 @@ def _count(text):
 
 def add_commands(subparsers):
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--db", type=Path, help="Existing trace database")
+    add_database(common)
     common.add_argument("--name", help="Match traces containing this step name (substring)")
     common.add_argument("--model", help="Match whole traces using this model")
     common.set_defaults(func=_execute)
@@ -47,8 +49,27 @@ def add_commands(subparsers):
     check.add_argument(
         "--max-tokens", type=_count, metavar="N", help="Total input and output tokens"
     )
+    compare = subparsers.add_parser(
+        "compare",
+        parents=[common],
+        help="Compare cost, latency and error rate with a previous batch",
+    )
+    for parser in (compare, check):
+        group = parser.add_mutually_exclusive_group(required=parser is compare)
+        group.add_argument("--baseline", type=Path, help="Reference database")
+        group.add_argument("--baseline-project", type=project_name, help="Reference project")
+        parser.add_argument("--json", action="store_true", help="Print machine-readable results")
     check.add_argument(
-        "--baseline", type=Path, help="Reference database for cost regression checks"
+        "--max-p95-increase-pct",
+        type=_limit,
+        metavar="PCT",
+        help="Allowed increase in P95 latency versus baseline",
+    )
+    check.add_argument(
+        "--max-error-increase-pp",
+        type=_limit,
+        metavar="PP",
+        help="Allowed increase in error rate in percentage points",
     )
     check.add_argument(
         "--max-cost-increase-pct",
@@ -61,7 +82,6 @@ def add_commands(subparsers):
         action="store_true",
         help="Allow partial costs in cost checks, counting known spend only",
     )
-    check.add_argument("--json", action="store_true", help="Print machine-readable results")
     report = subparsers.add_parser(
         "report", parents=[common], help="Create a standalone HTML report for sharing"
     )
@@ -85,9 +105,24 @@ def _read(path, args):
     return data
 
 
+def _baseline(args):
+    path = project_path(args.baseline_project) if args.baseline_project else args.baseline
+    if not path:
+        return None
+    if path.samefile(database(args)):
+        raise ValueError("Choose a baseline different from the current database.")
+    return _read(path, args)
+
+
 def _check(data, args):
-    if (args.baseline is None) != (args.max_cost_increase_pct is None):
-        raise ValueError("Use --baseline and --max-cost-increase-pct together.")
+    baseline = _baseline(args)
+    relative = any(
+        v is not None
+        for v in (args.max_cost_increase_pct, args.max_p95_increase_pct, args.max_error_increase_pp)
+    )
+    if bool(baseline) != relative:
+        raise ValueError("Use a baseline and at least one relative limit together.")
+    changes = comparison(baseline, data) if baseline else None
     metrics = data["totals"]
     checks = []
 
@@ -105,24 +140,34 @@ def _check(data, args):
     average = metrics["cost_usd"] / metrics["runs"]
     limit("cost_usd", metrics["cost_usd"], args.max_cost)
     limit("avg_cost_usd", average, args.max_avg_cost)
-    if args.baseline:
-        if args.baseline.samefile(args.db or default_db_path()):
-            raise ValueError("Choose a baseline different from the current database.")
-        baseline = _read(args.baseline, args)
+
+    def relative_limit(name, old, new, pct):
+        ceiling = round(old * (1 + pct / 100), 12) if old is not None else 0
+        if not math.isfinite(ceiling):
+            raise ValueError("Baseline limit is out of range.")
+        limit(name, round(new, 12) if new is not None and old is not None else None, ceiling)
+        checks[-1]["baseline"] = old
+
+    if args.max_cost_increase_pct is not None:
         previous = baseline["totals"]
         reference = previous["cost_usd"] / previous["runs"]
-        ceiling = round(reference * (1 + args.max_cost_increase_pct / 100), 12)
-        if not math.isfinite(ceiling):
-            raise ValueError("Baseline cost limit is out of range.")
-        limit("relative_avg_cost_usd", round(average, 12), ceiling)
-        checks[-1]["baseline"] = reference
+        relative_limit("relative_avg_cost_usd", reference, average, args.max_cost_increase_pct)
         if not args.allow_unpriced:
             limit("baseline_unpriced_spans", baseline["unknown"], 0)
     if checks and not args.allow_unpriced:
         limit("unpriced_spans", data["unknown"], 0)
-    if args.max_p95_ms is not None:
+    if args.max_p95_ms is not None or args.max_p95_increase_pct is not None:
         limit("incomplete_runs", metrics["runs"] - metrics["completed"], 0)
         limit("p95_ms", metrics["p95_ms"], args.max_p95_ms)
+    if args.max_p95_increase_pct is not None:
+        previous = baseline["totals"]
+        limit("baseline_incomplete_runs", previous["runs"] - previous["completed"], 0)
+        relative_limit(
+            "relative_p95_ms", previous["p95_ms"], metrics["p95_ms"], args.max_p95_increase_pct
+        )
+    if args.max_error_increase_pp is not None:
+        rate = changes["metrics"]["error_rate_pct"]
+        limit("error_increase_pp", round(rate["change"], 12), args.max_error_increase_pp)
     limit("failed_runs", metrics["errors"], args.max_errors)
     limit("tokens", metrics["tokens"], args.max_tokens)
     if not checks:
@@ -137,6 +182,7 @@ def _check(data, args):
                     runs=metrics["runs"],
                     unpriced_spans=data["unknown"],
                     checks=checks,
+                    **({"comparison": changes} if changes else {}),
                 ),
                 allow_nan=False,
             )
@@ -147,6 +193,8 @@ def _check(data, args):
             f"{metrics['runs']} {noun} · ${metrics['cost_usd']:.8f} known spend · "
             f"{data['unknown']} unpriced spans"
         )
+        if changes:
+            print_comparison(changes)
         for c in checks:
             mark = "PASS" if c["passed"] else "FAIL"
             actual = "unavailable" if c["actual"] is None else f"{c['actual']:.10g}"
@@ -156,7 +204,14 @@ def _check(data, args):
 
 def _execute(args):
     try:
-        data = _read(args.db or default_db_path(), args)
+        data = _read(database(args), args)
+        if args.command == "compare":
+            changes = comparison(_baseline(args), data)
+            if args.json:
+                print(json.dumps(changes, allow_nan=False))
+            else:
+                print_comparison(changes)
+            return 0
         if args.command == "check":
             return _check(data, args)
         from tracemeter.report import render_report

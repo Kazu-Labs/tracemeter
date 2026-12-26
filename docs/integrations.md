@@ -4,7 +4,7 @@
 
 ## Run without code changes
 
-Install `python -m pip install --upgrade "tracemeter[server]>=0.7.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+Install `python -m pip install --upgrade "tracemeter[server]>=0.8.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
 
 | Existing command | With tracing |
 | --- | --- |
@@ -43,7 +43,7 @@ The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
 
 ## OpenAI streaming
 
-Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.7.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
+Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.8.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
 
 ### Responses
 
@@ -150,3 +150,13 @@ Install `python -m pip install "tracemeter[mcp]"` on Python 3.10+. Add the follo
 ```
 
 The client starts the server over stdio. It can call `list_traces`, `get_trace`, `cost_summary`, `compare_two_traces`, and `lookup_model_price`. To choose a database, use `["mcp", "--db", "/path/to/traces.db"]`. Only connect trusted clients because trace attributes can contain sensitive information.
+
+## How to interpret recommendations
+
+Insights uses the active filters. Each suggestion is a reason to investigate. It does not prove that calls are redundant or that a code change caused a regression.
+
+- **Model alternatives** reprice measured generation tokens with a lower-cost candidate from the same provider. Only calls with recorded cost and both token counts qualify. Check feature support, latency and output quality.
+- **Repeated steps** show the costliest group of at least three priced calls in a single run with the same step and model. Prompts are never compared.
+- **Large inputs** flag 8,000 or more input tokens, or at least 1,000 and twice the median over five or more calls for the same pipeline and model.
+- **Cost spikes** compare the latest fully priced run to the previous five for the same pipeline. All six must be fully priced. The threshold is twice the previous median.
+- **Recent regressions** compare the two most recent equal batches of 3 to 50 runs per pipeline. Insights flags increases of at least 20% in average cost or P95 latency, or 10 percentage points in error rate. It highlights the pipeline with the most triggered metrics. For a repeatable comparison use `tracemeter compare` with a reference database.

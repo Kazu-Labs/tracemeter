@@ -1,0 +1,122 @@
+"""Collect only this launch's completed measurements, including worker threads."""
+
+from __future__ import annotations
+
+import os
+import shlex
+import sys
+import threading
+import time
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+
+from tracemeter import semconv as sc, tracer
+from tracemeter.advice import alternative, generation, valid
+from tracemeter.pricing.engine import PricingEngine
+from tracemeter.report import _money
+
+
+def _label(value):
+    return "".join(c for c in value if c.isprintable())[:80]
+
+
+class Measurements:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = time.monotonic()
+        self.calls = self.tokens = self.errors = self.unknown = self.spans = 0
+        self.cost = 0.0
+        self.spend = Counter()
+        self.sources = defaultdict(lambda: dict(calls=0, inputs=0, outputs=0, cost=0.0))
+
+    def record(self, span):
+        attrs = span.attributes
+        model = attrs.get(sc.GEN_AI_REQUEST_MODEL) or attrs.get(sc.GEN_AI_RESPONSE_MODEL)
+        operation = attrs.get(sc.GEN_AI_OPERATION_NAME)
+        inputs, outputs = (
+            attrs.get(sc.GEN_AI_USAGE_INPUT_TOKENS),
+            attrs.get(sc.GEN_AI_USAGE_OUTPUT_TOKENS),
+        )
+        cost = attrs.get(sc.TRACEMETER_COST_USD)
+        with self.lock:
+            self.spans += 1
+            if not model and operation not in (
+                "chat",
+                "responses",
+                "text_completion",
+                "embeddings",
+            ):
+                return
+            model = str(model or "unknown")
+            self.calls += 1
+            self.errors += span.status == "error"
+            self.tokens += sum(n for n in (inputs, outputs) if valid(n))
+            if not valid(cost) or attrs.get(sc.TRACEMETER_COST_UNKNOWN):
+                self.unknown += 1
+                return
+            self.cost += cost
+            self.spend[model] += cost
+            if (
+                generation(model, operation)
+                and valid(inputs)
+                and valid(outputs)
+                and inputs + outputs
+            ):
+                source = self.sources[model]
+                source["calls"] += 1
+                source["inputs"] += inputs
+                source["outputs"] += outputs
+                source["cost"] += cost
+
+    def lines(self, args, failed):
+        elapsed = time.monotonic() - self.started
+        yield f"TraceMeter · {elapsed:.2f}s" + (" · script failed" if failed else "")
+        if self.calls:
+            missing = f" + {self.unknown} unpriced" if self.unknown else ""
+            yield (
+                f"{self.calls} model call{'s' if self.calls != 1 else ''} · "
+                f"{self.tokens:,} tokens · {self.errors} failed · {_money(self.cost)}{missing}"
+            )
+            if self.cost:
+                model, spend = self.spend.most_common(1)[0]
+                safe = _label(model)
+                yield f"{safe} accounts for {spend / self.cost:.0%} of known spend."
+                sources = [dict(model=m, **s) for m, s in self.sources.items()]
+                if sources:
+                    suggestion = alternative(sources, PricingEngine().generation_rates())
+                    if suggestion:
+                        yield (
+                            f"Try {_label(suggestion['target'])} for {_label(suggestion['model'])}. "
+                            f"Estimated savings {_money(suggestion['saved'])} at the same token "
+                            "counts. Verify quality first."
+                        )
+        else:
+            yield "No model calls recorded. Check the client or use --provider litellm for LiteLLM."
+        if self.spans:
+            command = "tracemeter serve --open"
+            if args.project:
+                command += f" --project {args.project}"
+            elif args.db:
+                command += " --db " + shlex.quote(str(args.db))
+            yield f"Dashboard  {command}"
+
+
+@contextmanager
+def summarize(args):
+    metrics = Measurements()
+    previous = tracer._observer
+    pid = os.getpid()
+    tracer._observer = metrics.record
+    failed = True
+    try:
+        yield
+        failed = False
+    finally:
+        tracer._observer = previous
+        if os.getpid() == pid:
+            try:
+                for line in metrics.lines(args, failed):
+                    print(line, file=sys.stderr)
+            except Exception:
+                # A closed stderr or unreadable price table must not mask the script's exit.
+                pass

@@ -7,8 +7,8 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.7.0"
-python -m tracemeter demo
+python -m pip install --upgrade "tracemeter[server]>=0.8.0"
+python -m tracemeter demo --open
 ```
 
 Choose **Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
@@ -18,6 +18,10 @@ Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http
 ## Trace a Python script without edits
 
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
+
+## Projects and comparisons
+
+Run `tracemeter run --project support --summary app.py` to keep a named database and show a summary on stderr. Use `tracemeter projects` to list costs and `tracemeter serve --project support --open` to inspect a project and set its budget. Use `tracemeter compare --db current.db --baseline previous.db` for average cost, median and P95 latency, and error rate. Insights recommendations use local measurements.
 
 ## CI checks and offline reports
 

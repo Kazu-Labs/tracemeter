@@ -10,6 +10,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from tracemeter.browser import local_url, serve as serve_dashboard
+from tracemeter.projects import add_database, database, list_projects, project_name, project_path
 from tracemeter.storage.sqlite_store import default_db_path
 
 
@@ -27,12 +29,14 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     from tracemeter.storage.sqlite_store import SqliteStore
 
-    store = SqliteStore(Path(args.db)) if args.db else SqliteStore.default()
-    app = create_app(store=store)
+    store = SqliteStore(database(args)) if args.db or args.project else SqliteStore.default()
+    app = create_app(store=store, project=args.project)
 
     print(f"TraceMeter dashboard: reading {store.db_path}")
-    print(f"Serving at http://{args.host}:{args.port}")
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    if not args.open:
+        url = local_url(args.host, args.port) or f"http://{args.host}:{args.port}"
+        print(f"Serving at {url}", flush=True)
+    serve_dashboard(app, args, uvicorn)
     return 0
 
 
@@ -49,7 +53,7 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
     from tracemeter.storage.sqlite_store import SqliteStore
 
-    store = SqliteStore(Path(args.db)) if args.db else SqliteStore.default()
+    store = SqliteStore(database(args)) if args.db or args.project else SqliteStore.default()
     # stdio transport uses stdout for the JSON-RPC protocol itself -- any
     # stray print() to stdout here would corrupt the stream, so status
     # goes to stderr only.
@@ -94,10 +98,10 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             import uvicorn
             from tracemeter.server.app import create_app
         except ImportError:
-            if args.db:
+            if args.db or args.open:
                 print(
                     'Install the dashboard with python -m pip install "tracemeter[server]" '
-                    "or add --no-serve to save without serving.",
+                    "or use tracemeter demo --summary for terminal output.",
                     file=sys.stderr,
                 )
                 return 1
@@ -138,9 +142,13 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             return 0
 
         app = create_app(store=store, demo=True)
-        print(f"Open http://{args.host}:{args.port} to explore {summary.trace_count} sample runs.")
+        if args.open:
+            print(f"Explore {summary.trace_count} sample runs.")
+        else:
+            url = local_url(args.host, args.port) or f"http://{args.host}:{args.port}"
+            print(f"Open {url} to explore {summary.trace_count} sample runs.")
         print("Try Insights to compare models. Press Ctrl+C to stop the demo.", flush=True)
-        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        serve_dashboard(app, args, uvicorn)
         return 0
     finally:
         store.close()
@@ -179,7 +187,7 @@ def _cmd_prices(args: argparse.Namespace) -> int:
 
 
 def _cmd_where(args: argparse.Namespace) -> int:
-    print(default_db_path())
+    print(project_path(args.project) if args.project else default_db_path())
     return 0
 
 
@@ -197,10 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve = subparsers.add_parser("serve", help="Launch the local dashboard")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
-    serve.add_argument(
-        "--db", default=None, help="Path to the SQLite trace DB (default: ~/.tracemeter/traces.db)"
-    )
+    add_database(serve)
     serve.set_defaults(func=_cmd_serve)
+    serve.add_argument("--open", action="store_true", help="Open the local dashboard in a browser")
 
     demo = subparsers.add_parser(
         "demo", help="Explore sample runs in the dashboard or terminal without an API key"
@@ -211,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--db", default=None, help="Save demo data to a new file (default: in memory)"
     )
     mode = demo.add_mutually_exclusive_group()
+    mode.add_argument("--open", action="store_true", help="Open the local dashboard in a browser")
     mode.add_argument(
         "--summary",
         action="store_true",
@@ -247,14 +255,15 @@ def build_parser() -> argparse.ArgumentParser:
     add_command(subparsers)
     add_commands(subparsers)
     where = subparsers.add_parser("where", help="Print the default trace DB path")
+    where.add_argument("--project", type=project_name)
+    projects = subparsers.add_parser("projects", help="Compare runs and spend by local project")
+    projects.set_defaults(func=list_projects)
     where.set_defaults(func=_cmd_where)
 
     mcp = subparsers.add_parser(
         "mcp", help="Launch the MCP server (stdio) for agent access to trace/cost data"
     )
-    mcp.add_argument(
-        "--db", default=None, help="Path to the SQLite trace DB (default: ~/.tracemeter/traces.db)"
-    )
+    add_database(mcp)
     mcp.set_defaults(func=_cmd_mcp)
 
     return parser
@@ -266,6 +275,8 @@ def main() -> None:
         parser.print_help()
         return
     args = parser.parse_args()
+    if getattr(args, "open", False) and not local_url(args.host, args.port):
+        parser.error("--open requires localhost or a loopback address.")
     sys.exit(args.func(args))
 
 

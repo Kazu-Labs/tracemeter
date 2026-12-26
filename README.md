@@ -5,16 +5,22 @@
 
 **See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
 
-Explore 71 sample runs without an account or API key. With Python 3.9+ in a virtual environment, run
+**Try 71 sample runs without an account or API key.** If you have [uv](https://docs.astral.sh/uv/), one command opens the local dashboard in your browser.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.7.0"
-python -m tracemeter demo
+uvx --from "tracemeter[server]>=0.8.0" tracemeter demo --open
 ```
 
-Open the URL in your terminal and choose **Compare models**. To use your own data, choose **Trace your app**.
+**Using pip?** Run these commands in a Python 3.9+ virtual environment.
 
-[Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+```sh
+python -m pip install --upgrade "tracemeter[server]>=0.8.0"
+python -m tracemeter demo --open
+```
+
+Choose **Compare models** and then **See estimate**. When you're ready, choose **Trace your app**. Omit `--open` to copy the local URL yourself. If you tried the demo with uvx, install TraceMeter in your app environment before tracing your own script.
+
+[Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ![TraceMeter compares 45 sample runs and projects $695 in monthly savings at 100,000 generation calls before showing a budget alert.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
@@ -45,21 +51,37 @@ Already using OpenAI or Anthropic? Install TraceMeter in the same environment as
 
 ```sh
 tracemeter run --name first_run app.py
-tracemeter serve
+tracemeter serve --open
 ```
+
+In a terminal, **run** prints elapsed time, model calls, tokens, failures and known spend to stderr. Unknown prices stay separate. Use `--summary` before the script to force output in a log or `--no-summary` for silence. By default, redirected stderr stays quiet. Your script keeps its stdout and exit code.
 
 Use `tracemeter run --name orders python -m my_app` to group calls under one run. Arguments after the script or module go to your program. For LiteLLM, use `tracemeter run --provider litellm app.py`. [Launcher details](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#run-without-code-changes) cover supported clients and process boundaries.
 
 **Try it without an API key.** Save [offline.py](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/examples/offline.py) in an empty directory. It uses the OpenAI SDK with a simulated local reply and synthetic usage. Run these commands there, then open `tracemeter.html` in your browser.
 
 ```sh
-python -m pip install --upgrade "tracemeter[openai]>=0.7.0"
+python -m pip install --upgrade "tracemeter[openai]>=0.8.0"
 tracemeter run --db run.db --name orders offline.py
 tracemeter check --db run.db --max-cost 0.01
 tracemeter report --db run.db
 ```
 
 ![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif)
+
+## Track separate projects
+
+Give each app a short name. Run the following in your app environment, replacing `app.py` with your script.
+
+```sh
+tracemeter run --project support --name reply app.py
+tracemeter projects
+tracemeter serve --project support --open
+```
+
+**Budget** sets a separate spending alert for this project in your browser. **Insights** highlights potential savings, repeated steps, large inputs and cost spikes. Select a suggestion to inspect the run or try a different model. Recommendations use local measurements and pricing. They never send a prompt or change your model.
+
+Projects live in `~/.tracemeter/projects/`. Use lowercase letters, digits, hyphens and underscores. Start with a letter or digit. Choose either `--project` or `--db`. An explicit project takes precedence over `TRACEMETER_DB_PATH`. Run `tracemeter where --project support` for the full path.
 
 ## Record your first run
 
@@ -87,7 +109,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.7.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.8.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -115,6 +137,15 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 [Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. For the Python library alone, install `tracemeter` without extras. The core has no required dependencies.
 
 ## Check costs in CI and share results
+
+Compare two recorded batches before merging a change. Use the same workload in each. The comparison shows average cost, median latency, P95 latency and error rate. Add limits to fail CI on a regression.
+
+```sh
+tracemeter compare --db current.db --baseline previous.db
+tracemeter check --db current.db --baseline previous.db --max-cost-increase-pct 10 --max-p95-increase-pct 15 --max-error-increase-pp 1
+```
+
+Use `--project candidate --baseline-project reference` to compare named projects. Add `--json` to either command for automated use.
 
 Use **Export → HTML report** for a [standalone summary](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/report.png) of the filtered runs. It opens offline, hides pipeline names, and omits raw traces.
 
@@ -158,7 +189,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Repeat the upgrade command above if the version is below 0.7.0. |
+| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Repeat the upgrade command above if the version is below 0.8.0. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |

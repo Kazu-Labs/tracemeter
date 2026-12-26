@@ -69,7 +69,7 @@ function configure() {
       <label class="analysis-field">Limit (USD)<input id="limit" type="number" step="0.01" min="0.01" max="1000000000" placeholder="25.00" required></label>
       <label class="analysis-field">Reset<span class="control"><select id="cycle"><option value="monthly">Monthly</option><option value="daily">Daily</option></select>${icon("down")}</span></label>
     </div>
-    <p>Includes all known costs for this database, regardless of filters. Resets at midnight UTC. Saved in this browser and checked every minute while the dashboard is open.</p>
+    <p>Includes all known costs for ${document.body.dataset.project ? "this project" : "this database"}, regardless of filters. Resets at midnight UTC. Saved in this browser and checked every minute while the dashboard is open.</p>
     <div id="saveError" role="alert" class="bad"></div>
     <div class="actions">${budget ? '<button type="button" class="plain" id="removeBudget">Remove limit</button>' : ""}<button class="primary">Save budget</button></div>
   </form>`,

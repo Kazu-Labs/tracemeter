@@ -59,6 +59,10 @@ class Span:
         return (self.end_time - self.start_time) * 1000.0
 
 
+# Optional CLI observer, scoped to the launcher process. Never retain span payloads.
+_observer: Optional[Callable[[Span], None]] = None
+
+
 class _SpanContext:
     """Context manager returned by Tracer.span()."""
 
@@ -100,6 +104,12 @@ class _SpanContext:
 
         try:
             self._tracer.store.write_span(span)
+            observer = _observer
+            if observer:
+                try:
+                    observer(span)
+                except Exception:
+                    pass  # A summary must never interrupt application code.
         finally:
             _current_span.reset(self._parent_token)
             if self._trace_token is not None:

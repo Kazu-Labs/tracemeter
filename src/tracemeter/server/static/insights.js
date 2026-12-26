@@ -1,5 +1,7 @@
 import { $, esc, count, icon, money, ms } from "./ui.js";
 
+import { detail } from "./details.js";
+
 const pct = (n) => Number((100 * n).toFixed(1)) + "%";
 const summaryMoney = (n) => (n >= 0.01 ? "$" + n.toFixed(2) : money(n));
 const plural = (n, noun) => count(n) + " " + noun + (n === 1 ? "" : "s");
@@ -161,6 +163,19 @@ function simulator({ sources, rates, skipped }) {
   }
   from.onchange = choose;
   choose();
+  return (item) => {
+    from.selectedIndex = sources.findIndex((s) => s.model === item.model);
+    volume.value = "";
+    choose();
+    to.selectedIndex = rates
+      .filter((r) => r.model !== item.model)
+      .findIndex(
+        (r) => r.model === item.target && r.provider === item.provider,
+      );
+    to.onchange();
+    to.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "center" });
+  };
 }
 
 function compareGroups({ pipelines }) {
@@ -246,6 +261,80 @@ function compareGroups({ pipelines }) {
 }
 export function renderInsights(data, showTraces) {
   findings(data, showTraces);
-  simulator(data);
+  const preview = simulator(data);
+  advice(data.recommendations, preview, showTraces);
   compareGroups(data);
+}
+
+function recommendation(item) {
+  switch (item.kind) {
+    case "switch":
+      return [
+        `Compare ${item.target} with ${item.model}`,
+        `Estimated savings of ${money(item.saved)} across ${plural(item.calls, "call")} at the same token counts. Check quality before switching.`,
+        "See estimate",
+      ];
+    case "input":
+      return [
+        "Review a large input",
+        `${item.model} received ${count(item.peak)} input tokens in ${item.name}. Check for unnecessary context or repeated history.`,
+        "Inspect run",
+      ];
+    case "repeat":
+      return [
+        "Check repeated calls",
+        `${item.step} called ${item.model} ${item.count} times in one run for ${money(item.cost)}. Check for retries or work you can reuse.`,
+        "Inspect run",
+      ];
+    case "spike":
+      return [
+        "Investigate a cost spike",
+        `The latest ${item.name} run cost ${money(item.latest)}. The previous five had a median cost of ${money(item.median)}. Check token counts and retries.`,
+        "Inspect run",
+      ];
+    case "regression": {
+      const labels = {
+        avg_cost_usd: "cost per run",
+        p95_ms: "P95 latency",
+        error_rate_pct: "error rate",
+      };
+      const changes = Object.entries(item.metrics)
+        .map(
+          ([metric, row]) =>
+            `${labels[metric]} +${Number(row.change.toFixed(1))}${row.unit}`,
+        )
+        .join(", ");
+      return [
+        `Check recent changes in ${item.name}`,
+        `Latest ${item.size} runs versus the previous ${item.size} · ${changes}. Compare similar workloads before drawing conclusions.`,
+        "View traces",
+      ];
+    }
+  }
+}
+
+function advice(items, preview, showTraces) {
+  const box = $("#advice");
+  box.hidden = !items?.length;
+  if (box.hidden) return;
+  box.innerHTML = `<div aria-live="polite"><strong></strong><p></p></div>
+    <div class="actions"><button id="explore"></button>
+    ${items.length > 1 ? `<button class="plain" id="nextTip" aria-label="Next recommendation"><span></span>${icon("right")}</button>` : ""}</div>`;
+  function show(i) {
+    const item = items[i];
+    const [headline, explanation, action] = recommendation(item);
+    box.querySelector("strong").textContent = headline;
+    box.querySelector("p").textContent = explanation;
+    $("#explore").textContent = action;
+    $("#explore").onclick = () => {
+      if (item.kind === "switch") preview(item);
+      else if (item.trace_id) detail(item);
+      else showTraces(item.name, false);
+    };
+    if (items.length > 1) {
+      $("#nextTip span").textContent = `${i + 1} of ${items.length}`;
+      $("#nextTip").onclick = () => show((i + 1) % items.length);
+    }
+  }
+  show(0);
 }

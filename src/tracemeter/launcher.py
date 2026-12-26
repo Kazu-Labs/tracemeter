@@ -11,6 +11,8 @@ from functools import wraps
 from importlib.machinery import PathFinder
 from pathlib import Path
 
+from tracemeter.projects import add_database, database
+from tracemeter.run_summary import summarize
 from tracemeter import instrument_anthropic, instrument_litellm, instrument_openai, span
 
 
@@ -21,7 +23,12 @@ def add_command(subparsers):
         description="Run Python with automatic tracing in this environment.",
         epilog="Examples: tracemeter run app.py --verbose | tracemeter run --name eval python -m myapp",
     )
-    parser.add_argument("--db", type=Path, help="Trace database for this command")
+    add_database(parser)
+    parser.add_argument(
+        "--summary",
+        action=argparse.BooleanOptionalAction,
+        help="Print a run summary to stderr (default: interactive terminals)",
+    )
     parser.add_argument("--name", help="Group calls under one named run")
     parser.add_argument(
         "--provider",
@@ -121,14 +128,16 @@ def _run(args):
     if not args.module and not Path(argv[0]).is_file():
         print(f"Python script not found: {argv[0]}", file=sys.stderr)
         return 2
-    if args.db:
-        os.environ["TRACEMETER_DB_PATH"] = str(args.db.resolve())
+    if args.db or args.project:
+        os.environ["TRACEMETER_DB_PATH"] = str(database(args).resolve())
 
     # This is the console entry point. Only the launched interpreter changes.
     sys.argv = argv
     sys.path.insert(0, str(Path.cwd() if args.module else Path(argv[0]).resolve().parent))
     _install(args.provider)
-    with span(args.name) if args.name else nullcontext():
+    show = args.summary if args.summary is not None else bool(sys.stderr and sys.stderr.isatty())
+    summary = summarize(args) if show else nullcontext()
+    with summary, span(args.name) if args.name else nullcontext():
         try:
             if args.module:
                 runpy.run_module(argv[0], run_name="__main__", alter_sys=True)

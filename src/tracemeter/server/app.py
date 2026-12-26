@@ -27,6 +27,7 @@ except ImportError as exc:  # pragma: no cover
 
 from tracemeter.compare import compare_traces
 from tracemeter.insights import analyze
+from tracemeter.projects import project_name
 from tracemeter.report import render_report
 from tracemeter.server.otlp import (
     MalformedOtlpPayload,
@@ -38,7 +39,9 @@ from tracemeter.storage.sqlite_store import SqliteStore, default_db_path
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "FastAPI":
+def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False, project: Optional[str] = None) -> "FastAPI":
+    if project is not None:
+        project_name(project)
     app = FastAPI(title="TraceMeter", docs_url="/api/docs")
     app.state.store = store or SqliteStore.default()
 
@@ -50,9 +53,10 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "F
         # Scope browser settings to this database without exposing its path.
         path = str(app.state.store.db_path.resolve())
         key = "demo" if demo else hashlib.sha256(path.encode()).hexdigest()[:24]
-        custom = not demo and app.state.store.db_path.resolve() != default_db_path().resolve()
+        custom = not demo and not project and app.state.store.db_path.resolve() != default_db_path().resolve()
         html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom).lower())
-        return html.replace("Local DB", "Demo data") if demo else html
+        html = html.replace("PROJECT_NAME", project or "")
+        return html.replace("Local DB", "Demo data" if demo else project or "Local DB")
 
     def trace_filters(
         name: Optional[str] = None,
