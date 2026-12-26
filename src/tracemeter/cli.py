@@ -198,8 +198,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prices.set_defaults(func=_cmd_prices)
 
+    from tracemeter.launcher import add_command
     from tracemeter.reporting import add_commands
 
+    add_command(subparsers)
     add_commands(subparsers)
     where = subparsers.add_parser("where", help="Print the default trace DB path")
     where.set_defaults(func=_cmd_where)

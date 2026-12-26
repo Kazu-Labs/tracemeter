@@ -142,8 +142,9 @@ def _check(data, args):
             )
         )
     else:
+        noun = "run" if metrics["runs"] == 1 else "runs"
         print(
-            f"{metrics['runs']} runs · ${metrics['cost_usd']:.8f} known spend · "
+            f"{metrics['runs']} {noun} · ${metrics['cost_usd']:.8f} known spend · "
             f"{data['unknown']} unpriced spans"
         )
         for c in checks:
@@ -163,7 +164,9 @@ def _execute(args):
         html = render_report(data, include_names=args.include_names)
         with args.output.open("x", encoding="utf-8") as f:
             f.write(html)
-        print(f"Saved {data['totals']['runs']} runs to {args.output}")
+        runs = data["totals"]["runs"]
+        noun = "run" if runs == 1 else "runs"
+        print(f"Saved {runs} {noun} to {args.output}")
         return 0
     except (ValueError, OSError, sqlite3.Error) as exc:
         if getattr(args, "json", False):

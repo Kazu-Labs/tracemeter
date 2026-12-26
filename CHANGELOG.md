@@ -2,6 +2,13 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.6.0] - 2026-12-26
+
+### Added
+- `tracemeter run app.py` and `tracemeter run -m package` trace OpenAI and Anthropic calls without source edits. Use `--provider litellm` to trace the router.
+- `--name` adds a timed parent run and `--db` selects the SQLite database for the command. The launcher forwards script arguments and exit codes.
+- A [no-key example](examples/offline.py) and animated walkthrough demonstrate tracing, checking a budget and saving a report.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

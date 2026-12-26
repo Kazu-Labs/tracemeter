@@ -34,6 +34,10 @@ async function load(title, path, params, render) {
   }
 }
 export const guide = `<p>TraceMeter stores runs in a local SQLite file. A trace is one run. Each timed step in it is a span.</p>
+<h3>Trace an existing script</h3>
+<p>For OpenAI or Anthropic, use the same Python environment as your app. The script makes its usual calls and may incur charges.</p>
+<pre>tracemeter run app.py</pre>
+<p>Add <code>--name batch</code> before the script to group calls. For LiteLLM use <code>tracemeter run --provider litellm app.py</code>.</p>
 <h3>Record your first trace</h3>
 <p>Run this in Python in the same environment as TraceMeter.</p>
 <pre>import tracemeter as tm
