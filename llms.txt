@@ -7,7 +7,7 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.3.1"
+python -m pip install --upgrade "tracemeter[server]>=0.4.0"
 tracemeter demo
 ```
 
@@ -19,7 +19,7 @@ TraceMeter uses bundled rates offline by default. With user consent, `tracemeter
 
 ## Provider example
 
-Install `python -m pip install "tracemeter[server,openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Chat Completions and embeddings.
+Install `python -m pip install "tracemeter[server,openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Responses (`client.responses.create`), Chat Completions and embeddings. Consume streamed Responses through the final usage event.
 
 ```python
 from openai import OpenAI
@@ -31,6 +31,10 @@ with tracemeter.span("my_pipeline"):
     client.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": "Hello"}])
 ```
 
+## Dashboard
+
+Use Insights to find cost drivers, latency changes and failed runs, compare model groups or pipelines, and simulate a model switch at current rates with recorded token counts. Daily or monthly budgets show alerts in the open dashboard at 80% and 100% of known USD spend. Limits are local to this browser and database and never interrupt calls.
+
 ## API surface
 
 - `tracemeter.span(name)` — context manager for a traced step; nests automatically inside another `span()`. Also supports `async with` for async pipelines.
@@ -40,6 +44,7 @@ with tracemeter.span("my_pipeline"):
 - `tracemeter.integrations.llamaindex_wrap.TraceMeterCallbackHandler()` — LlamaIndex callback handler (Python 3.10+); register via `Settings.callback_manager.add_handler(...)` or a `CallbackManager([...])` passed to a query engine/LLM
 - `tracemeter.compute_cost(model, input_tokens=, output_tokens=, system=)` — cost lookup against the pricing table; returns `None` (not a guess) for unlisted models
 - CLI: `tracemeter demo` (serves synthetic data in memory, no API keys needed. Use --db with a new filename to persist it), `tracemeter serve [--host] [--port] [--db]` (dashboard), `tracemeter mcp [--db]` (MCP server over stdio), `tracemeter where` (prints the trace DB path)
+- `GET /api/insights` summarizes matching traces. `GET /api/budget?period=monthly` (or `daily`) returns known spend and the unpriced count for the current UTC period across the database.
 - HTTP: `POST /v1/traces` on a running `tracemeter serve` instance accepts standard OTLP export requests (protobuf or JSON)
 - MCP tools (via `tracemeter mcp`): `list_traces`, `get_trace`, `cost_summary`, `compare_two_traces`, `lookup_model_price` -- lets an MCP-aware agent query cost/latency data directly. Config: `{"mcpServers": {"tracemeter": {"command": "tracemeter", "args": ["mcp"]}}}`
 

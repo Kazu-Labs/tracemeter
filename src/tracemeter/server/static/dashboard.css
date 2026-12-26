@@ -841,3 +841,274 @@ summary small {
     gap: 4%;
   }
 }
+
+/* Insights */
+#insights,
+#findings,
+.analysis-grid,
+.fields {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+#findings {
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  row-gap: 10px;
+}
+.finding {
+  display: block;
+  text-align: left;
+  height: auto;
+  padding: 20px 22px;
+  white-space: normal;
+}
+.finding span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.finding span svg:last-child {
+  margin-left: auto;
+}
+.finding strong {
+  display: block;
+  margin: 10px 0 5px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.finding small,
+.analysis-grid small {
+  display: block;
+  line-height: 1.55;
+  font-weight: 420;
+  overflow-wrap: anywhere;
+}
+#coverage {
+  margin-top: -6px;
+  line-height: 1.5;
+}
+.analysis-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+.analysis-grid section {
+  padding: 22px;
+}
+.analysis-grid h2 {
+  margin-bottom: 18px;
+}
+#groups .heading {
+  min-height: 0;
+}
+.fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.analysis-field {
+  display: grid;
+  gap: 7px;
+  font-weight: 490;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.analysis-field .control,
+#limit {
+  width: 100%;
+  position: relative;
+  font-size: 13px;
+  color: var(--ink);
+}
+.analysis-field select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding-left: 11px;
+  text-overflow: ellipsis;
+}
+.analysis-field .control svg {
+  right: 10px;
+  left: auto;
+}
+#limit {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 10px;
+  height: 36px;
+}
+#groupInputs {
+  margin: 14px 0 18px;
+}
+#groupResult .scroll {
+  margin: 0 -22px 13px;
+  border-radius: 0;
+}
+#groupResult td {
+  height: 40px;
+}
+#groupResult :is(td, th):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#groupResult tr:last-child td {
+  border-bottom: 1px solid var(--border);
+}
+.analysis-grid small + small {
+  margin-top: 6px;
+}
+#estimate {
+  margin: 14px 0 22px;
+}
+.bar-label,
+.savings {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: space-between;
+  margin: 24px 0 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bar-label b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.bar {
+  height: 8px;
+  border-radius: 8px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: #e5764d;
+  border-radius: inherit;
+}
+.bar.alternate span {
+  background: #8273db;
+}
+.savings {
+  border-top: 1px solid var(--border);
+  padding-top: 15px;
+  margin-top: 28px;
+}
+.savings strong {
+  font-size: 25px;
+  font-weight: 590;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.savings strong.positive {
+  color: var(--success);
+}
+
+/* Local spending limits */
+#budget.configured {
+  color: var(--accent);
+}
+#budgetStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+  background: var(--card);
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  --level: var(--success);
+}
+#budgetStatus[data-level="near"] {
+  --level: var(--accent);
+}
+#budgetStatus[data-level="over"] {
+  --level: var(--error);
+}
+#budgetStatus b {
+  font-weight: 570;
+  color: var(--level);
+}
+#budgetStatus .bar {
+  margin-left: auto;
+  width: 140px;
+}
+#budgetStatus .bar span {
+  background: var(--level);
+}
+#budgetStatus button {
+  height: 26px;
+  color: var(--ink);
+}
+#budgetForm .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  .analysis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  #insights,
+  #findings,
+  .analysis-grid {
+    gap: 12px;
+  }
+  .analysis-grid section,
+  .finding {
+    padding: 16px;
+  }
+  #groupResult .scroll {
+    margin-inline: -16px;
+  }
+  #budgetStatus .bar {
+    margin-left: 0;
+    flex: 1;
+  }
+  #budgetStatus > span {
+    width: 100%;
+  }
+  #budget span {
+    display: none;
+  }
+  #budget {
+    width: 36px;
+    padding: 0;
+  }
+  nav {
+    gap: 8px;
+  }
+}
+@media (max-width: 410px) {
+  #simulator .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  nav svg,
+  #export svg {
+    display: none;
+  }
+  #groupResult td,
+  #groupResult th {
+    font-size: 11px;
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #groupResult td:first-child,
+  #groupResult th:first-child {
+    padding-left: 10px;
+  }
+  #groupResult td:last-child,
+  #groupResult th:last-child {
+    padding-right: 10px;
+  }
+  .toolbar .actions {
+    gap: 6px;
+  }
+}

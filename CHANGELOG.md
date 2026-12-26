@@ -2,6 +2,18 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- Insights highlights the biggest contributor to known spend, median latency shifts and failing pipelines. Select a finding to inspect the traces.
+- The cost simulator estimates switching models using recorded generation tokens and current prices, without making model calls.
+- Daily and monthly budget alerts at 80% and 100% of known spend appear in the dashboard. Limits are local to the browser and database.
+- Group comparisons show cost, median and P95 latency, tokens and error rates across models, pipelines or earlier and recent runs.
+- OpenAI Responses support for synchronous, asynchronous and streamed `responses.create` calls, including usage, reasoning tokens and response status.
+
+### Changed
+- Updated the demo, walkthrough and integration examples. The OpenAI extra now installs SDK 1.66 or newer. Existing databases work without migration.
+
 ## [0.3.2] - 2026-12-24
 
 ### Documentation

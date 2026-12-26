@@ -8,25 +8,37 @@
     <link rel="stylesheet" href="/static/dashboard.css" />
     <script>
       try {
-        document.documentElement.dataset.theme = localStorage.getItem("theme") || "system";
+        document.documentElement.dataset.theme =
+          localStorage.getItem("theme") || "system";
       } catch {}
     </script>
     <script type="module" src="/static/dashboard.js"></script>
   </head>
-  <body>
+  <body data-budget-scope="BUDGET_SCOPE">
     <header>
       <div class="wrap">
         <a class="brand" href="#overview"
-          ><img width="31" height="31" src="/static/mark.svg" alt="" />TraceMeter</a
+          ><img
+            width="31"
+            height="31"
+            src="/static/mark.svg"
+            alt=""
+          />TraceMeter</a
         >
         <nav aria-label="Dashboard">
           <a href="#overview"><i data-icon="grid"></i>Overview</a>
+          <a href="#insights"><i data-icon="insights"></i>Insights</a>
           <a href="#traces"><i data-icon="layers"></i>Traces</a>
           <a href="#costs"><i data-icon="chart"></i>Costs</a>
         </nav>
         <div class="tools">
           <span class="source">Local DB</span>
-          <button id="guide" class="plain" aria-label="Getting started" title="Getting started">
+          <button
+            id="guide"
+            class="plain"
+            aria-label="Getting started"
+            title="Getting started"
+          >
             <i data-icon="book"></i>
           </button>
           <button id="theme" class="plain"></button>
@@ -47,12 +59,18 @@
               <option value="custom">Custom range</option></select
             ><i data-icon="down"></i
           ></label>
+          <button id="budget" aria-label="Budget alerts" title="Budget alerts">
+            <i data-icon="wallet"></i><span>Budget</span>
+          </button>
           <button id="refresh" aria-label="Refresh" title="Refresh">
             <i data-icon="refresh"></i>
           </button>
-          <button id="export" class="primary"><i data-icon="download"></i>Export</button>
+          <button id="export" class="primary">
+            <i data-icon="download"></i>Export
+          </button>
         </div>
       </div>
+      <div id="budgetStatus" role="status" hidden></div>
       <div id="custom" hidden>
         <label>From <input type="datetime-local" id="after" /></label>
         <label>Through <input type="datetime-local" id="before" /></label>
@@ -82,6 +100,22 @@
       </div>
       <div id="message" role="status">Loading traces…</div>
       <div id="content" hidden>
+        <div id="insights" hidden>
+          <section id="findings" aria-label="Key findings"></section>
+          <small id="coverage" hidden></small>
+          <div class="analysis-grid">
+            <section
+              id="simulator"
+              class="card"
+              aria-label="Cost simulator"
+            ></section>
+            <section
+              id="groups"
+              class="card"
+              aria-label="Compare groups"
+            ></section>
+          </div>
+        </div>
         <section id="metrics" aria-label="Summary"></section>
         <div id="charts">
           <section class="card">
@@ -131,7 +165,8 @@
             </table>
           </div>
           <div id="pages">
-            <span></span><button id="prev">Previous</button><button id="next">Next</button>
+            <span></span><button id="prev">Previous</button
+            ><button id="next">Next</button>
           </div>
         </section>
         <section class="card" id="breakdown" hidden>
@@ -165,7 +200,9 @@
     <dialog aria-labelledby="dialogTitle">
       <div class="heading">
         <h2 id="dialogTitle"></h2>
-        <button class="plain" id="close" aria-label="Close"><i data-icon="close"></i></button>
+        <button class="plain" id="close" aria-label="Close">
+          <i data-icon="close"></i>
+        </button>
       </div>
       <div id="body"></div>
     </dialog>
