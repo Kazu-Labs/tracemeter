@@ -33,7 +33,7 @@ from tracemeter.server.otlp import (
     parse_export_request_json,
     parse_export_request_protobuf,
 )
-from tracemeter.storage.sqlite_store import SqliteStore
+from tracemeter.storage.sqlite_store import SqliteStore, default_db_path
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
@@ -50,7 +50,8 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "F
         # Scope browser settings to this database without exposing its path.
         path = str(app.state.store.db_path.resolve())
         key = "demo" if demo else hashlib.sha256(path.encode()).hexdigest()[:24]
-        html = html.replace("BUDGET_SCOPE", key)
+        custom = not demo and app.state.store.db_path.resolve() != default_db_path().resolve()
+        html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom).lower())
         return html.replace("Local DB", "Demo data") if demo else html
 
     def trace_filters(

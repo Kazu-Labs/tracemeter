@@ -5,7 +5,7 @@ Use a fresh SQLite file for each run. Record the same inputs each time so the co
 ## Try it without an API key
 
 ```sh
-python -m pip install --upgrade "tracemeter>=0.6.0"
+python -m pip install --upgrade "tracemeter>=0.7.0"
 tracemeter demo --db sample.db --no-serve
 tracemeter check --db sample.db --name rag_pipeline --max-cost 0.20 --max-p95-ms 3000
 tracemeter report --db sample.db -o sample.html
@@ -18,7 +18,7 @@ Open `sample.html` in a browser. The report works offline. Run the check again w
 Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
 
 ```yaml
-- run: python -m pip install "tracemeter>=0.6.0"
+- run: python -m pip install "tracemeter>=0.7.0"
 - name: Run evaluation
   run: tracemeter run evaluate.py
   env:

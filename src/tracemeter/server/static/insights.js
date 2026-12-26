@@ -86,12 +86,16 @@ function simulator({ sources, rates, skipped }) {
     "beforeend",
     `
     <div class="fields">${field("fromModel", "Recorded model")}${field("toModel", "Try instead")}</div>
+    <label class="volume">Monthly calls
+      <input id="monthlyCalls" type="text" inputmode="numeric" autocomplete="off" placeholder="Use recorded calls" />
+    </label>
     <div id="estimate" aria-live="polite"></div>
-    <small>Uses the same token counts at current rates. Quality and latency may differ. No requests are sent to a model.</small>
+    <small>Uses average recorded cost and token counts per call. Alternatives use current rates. Quality and speed may differ. No model calls are made.</small>
     ${skipped ? `<small>${plural(skipped, "call")} excluded across models because cost or token data is missing.</small>` : ""}`,
   );
   const from = $("#fromModel"),
-    to = $("#toModel");
+    to = $("#toModel"),
+    volume = $("#monthlyCalls");
   options(
     from,
     sources.map((s) => s.model),
@@ -114,9 +118,26 @@ function simulator({ sources, rates, skipped }) {
           "Add another generation model to your price table to compare.";
         return;
       }
-      const cost = (src.inputs * rate.input + src.outputs * rate.output) / 1e6;
-      const delta = cost - src.cost;
-      const max = Math.max(cost, src.cost) || 1;
+      const raw = volume.value.trim();
+      const monthly = raw !== "";
+      const calls = monthly ? Number(raw.replaceAll(",", "")) : src.calls;
+      const invalid =
+        monthly &&
+        (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(raw) ||
+          calls < 1 ||
+          calls > 1e9);
+      volume.setAttribute("aria-invalid", String(invalid));
+      if (invalid) {
+        result.textContent =
+          "Enter 1 to 1,000,000,000 calls or clear the field to use recorded calls.";
+        return;
+      }
+      const scale = calls / src.calls;
+      const baseline = src.cost * scale;
+      const cost =
+        ((src.inputs * rate.input + src.outputs * rate.output) / 1e6) * scale;
+      const delta = cost - baseline;
+      const max = Math.max(cost, baseline) || 1;
       const bar = (
         label,
         amount,
@@ -126,14 +147,15 @@ function simulator({ sources, rates, skipped }) {
       const change =
         Math.abs(delta) < 1e-8
           ? "No change"
-          : (src.cost
-              ? pct(Math.abs(delta) / src.cost)
+          : (baseline
+              ? pct(Math.abs(delta) / baseline)
               : money(Math.abs(delta))) + (delta < 0 ? " less" : " more");
       result.innerHTML = `<small>${plural(src.calls, "call")} · ${count(src.inputs)} input and ${count(src.outputs)} output tokens</small>
-        ${bar("Recorded", src.cost, "original")}${bar("Estimated", cost, "alternate")}
+        ${bar(monthly ? "Current / month" : "Recorded", baseline, "original")}${bar(monthly ? "Alternative / month" : "Estimated", cost, "alternate")}
         <div class="savings"><strong class="${delta < 0 ? "positive" : ""}">${change}</strong>
-        ${src.cost && Math.abs(delta) >= 1e-8 ? `<span>${money(Math.abs(delta))} ${delta < 0 ? "saved" : "extra"}</span>` : ""}</div>`;
+        ${src.cost && Math.abs(delta) >= 1e-8 ? `<span>${money(Math.abs(delta))} ${delta < 0 ? "saved" : "extra"}${monthly ? " / month" : ""}</span>` : ""}</div>`;
     }
+    volume.oninput = estimate;
     to.onchange = estimate;
     estimate();
   }

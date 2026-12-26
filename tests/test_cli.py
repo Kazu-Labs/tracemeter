@@ -87,3 +87,45 @@ def test_default_demo_is_separate_and_temporary(tmp_path, monkeypatch):
     args = build_parser().parse_args(["demo"])
     assert args.func(args) == 0
     assert not list(tmp_path.iterdir())
+
+
+def test_terminal_demo_is_disposable(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TRACEMETER_DB_PATH", str(tmp_path / "real.db"))
+    args = build_parser().parse_args(["demo", "--summary"])
+    assert args.func(args) == 0
+    out = capsys.readouterr().out
+    assert "71 sample runs" in out and "3 failed" in out
+    assert "rag_pipeline" in out and "agent_run" in out and "Unpriced" in out
+    assert not list(tmp_path.iterdir())
+
+
+def test_terminal_summary_cannot_save(tmp_path):
+    path = tmp_path / "demo.db"
+    args = build_parser().parse_args(["demo", "--summary", "--db", str(path)])
+    assert args.func(args) == 2
+    assert not path.exists()
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["demo", "--summary", "--no-serve"])
+
+
+def test_demo_without_dashboard_dependencies(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "uvicorn", None)
+    args = build_parser().parse_args(["demo"])
+    assert args.func(args) == 0
+    out = capsys.readouterr().out
+    assert "71 sample runs" in out and "tracemeter[server]" in out
+    args.db = str(tmp_path / "demo.db")
+    assert args.func(args) == 1
+    assert not list(tmp_path.iterdir())
+
+
+def test_python_module_entrypoint():
+    import subprocess
+
+    from tracemeter import __version__
+
+    def invoke(*args):
+        return subprocess.check_output([sys.executable, "-m", "tracemeter", *args], text=True)
+
+    assert invoke("--version").strip() == f"tracemeter {__version__}"
+    assert "tracemeter demo" in invoke()

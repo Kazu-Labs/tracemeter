@@ -7,9 +7,11 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.6.0"
-tracemeter demo
+python -m pip install --upgrade "tracemeter[server]>=0.7.0"
+python -m tracemeter demo
 ```
+
+Choose **Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
 
 Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http://127.0.0.1:8765. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
 

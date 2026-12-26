@@ -10,7 +10,8 @@ import {
   latency,
   get,
 } from "./ui.js";
-import { open, detail, compare, guide } from "./details.js";
+import { open, detail, compare } from "./details.js";
+import { firstRun } from "./onboarding.js";
 import { summary, charts } from "./charts.js";
 
 import { renderInsights } from "./insights.js";
@@ -124,10 +125,31 @@ function selectModel(model) {
 }
 function showMessage(title, description, action, callback) {
   $("#content").hidden = true;
+  $("#start").hidden = true;
   $("#message").hidden = false;
   $("#message").innerHTML =
     `<h2>${esc(title)}</h2><p>${esc(description)}</p><button>${action}</button>`;
   $("#message button").onclick = callback;
+}
+// Poll only an unfiltered empty database. Leave focus and copied snippets intact.
+async function waitForTrace() {
+  const { signal } = request;
+  if (signal.aborted) return;
+  if (!document.hidden) {
+    try {
+      const stats = await get("stats", {}, signal);
+      if (signal.aborted) return;
+      if (stats.trace_count) {
+        modelOptions = null;
+        return refresh();
+      }
+    } catch (error) {
+      if (!signal.aborted)
+        showMessage("Unable to load traces", error.message, "Retry", refresh);
+      return;
+    }
+  }
+  timer = setTimeout(waitForTrace, 2500);
 }
 async function refresh() {
   clearTimeout(timer);
@@ -181,13 +203,11 @@ async function refresh() {
           "Clear filters",
           reset,
         );
-      return showMessage(
-        "No traces yet",
-        "Record a Python run or explore sample data with tracemeter demo.",
-        "Getting started",
-        () => open("Getting started", guide),
-      );
+      firstRun();
+      timer = setTimeout(waitForTrace, 2500);
+      return;
     }
+    $("#start").hidden = true;
     if (explorer && page && page * pageSize >= stats.trace_count) {
       page = 0;
       return refresh();

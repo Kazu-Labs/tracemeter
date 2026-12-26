@@ -2,6 +2,17 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.7.0] - 2026-12-26
+
+### Added
+- Run `python -m tracemeter` with the same interpreter you used to install the package. With no arguments the CLI shows help.
+- `tracemeter demo --summary` shows sample spend and failures in memory. The base install now falls back to this summary when the dashboard dependencies are missing.
+- The demo links directly to model comparisons, failed traces and setup instructions. An empty dashboard offers a script command and detects the first run automatically.
+- Enter monthly calls in **Insights** to project costs using the average recorded usage per generation call. Clear the field to return to the selected sample.
+
+### Fixed
+- The example calculator timeout no longer claims a duration inconsistent with its trace.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

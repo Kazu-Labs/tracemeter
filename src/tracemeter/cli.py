@@ -16,15 +16,15 @@ from tracemeter.storage.sqlite_store import default_db_path
 def _cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
+        from tracemeter.server.app import create_app
     except ImportError:
         print(
             "The dashboard server requires extra dependencies.\n"
-            "Install them with: pip install 'tracemeter[server]'",
+            'Install them with: python -m pip install "tracemeter[server]"',
             file=sys.stderr,
         )
         return 1
 
-    from tracemeter.server.app import create_app
     from tracemeter.storage.sqlite_store import SqliteStore
 
     store = SqliteStore(Path(args.db)) if args.db else SqliteStore.default()
@@ -58,9 +58,51 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_demo_summary(store) -> None:
+    from tracemeter.insights import analyze
+
+    data = analyze(store, include_rates=False)
+    totals = data["totals"]
+    print(
+        f"\n{totals['runs']} sample runs  |  {totals['errors']} failed  |  "
+        f"${totals['cost_usd']:.4f} known spend"
+    )
+    if data["unknown"]:
+        print(f"Unpriced steps excluded from spend   {data['unknown']}")
+    if data["driver"]:
+        driver = data["driver"]
+        print(f"Highest spend   {driver['name']}  (${driver['cost']:.4f})")
+    if data["failure"]:
+        failure = data["failure"]
+        print(f"Most failures   {failure['name']}  ({failure['count']} failed runs)")
+    print("\nTo trace your own Python script, replace app.py with its path.")
+    print("Your script makes its usual calls and may incur charges.")
+    print("  python -m tracemeter run --name first_run app.py")
+
+
 def _cmd_demo(args: argparse.Namespace) -> int:
     from tracemeter.demo import populate_demo_data
     from tracemeter.storage.sqlite_store import SqliteStore
+
+    if args.summary and args.db:
+        print("--summary runs in memory. Use --no-serve to save a database.", file=sys.stderr)
+        return 2
+
+    server_available = False
+    if not args.no_serve and not args.summary:
+        try:
+            import uvicorn
+            from tracemeter.server.app import create_app
+        except ImportError:
+            if args.db:
+                print(
+                    'Install the dashboard with python -m pip install "tracemeter[server]" '
+                    "or add --no-serve to save without serving.",
+                    file=sys.stderr,
+                )
+                return 1
+        else:
+            server_available = True
 
     # Keep the default demo disposable. Never truncate a database chosen
     # by the user, even if another process creates it during startup.
@@ -79,34 +121,29 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             return 1
 
     store = SqliteStore(db_path)
-    summary = populate_demo_data(store)
-    print(
-        f"Seeded {summary.trace_count} demo traces ({summary.span_count} spans, "
-        f"${summary.total_cost_usd:,.2f} total cost) into {db_path}\n"
-        "Synthetic data -- no API keys or real LLM calls involved."
-    )
-
-    if args.no_serve:
-        store.close()
-        print(f"Run `tracemeter serve --db {db_path}` to view it.")
-        return 0
-
     try:
-        import uvicorn
-    except ImportError:
-        print(
-            "The dashboard requires extra dependencies.\n"
-            "Install them with: pip install 'tracemeter[server]'",
-            file=sys.stderr,
-        )
-        return 1
+        summary = populate_demo_data(store)
+        print("Synthetic data. No API key or model calls required.")
+        if args.no_serve:
+            print(f"Seeded {summary.trace_count} demo traces into {db_path}")
+            print(f"Run `tracemeter serve --db {db_path}` to view it.")
+            return 0
 
-    from tracemeter.server.app import create_app
+        if not server_available:
+            _print_demo_summary(store)
+            if not args.summary:
+                print("\nFor the interactive dashboard, run")
+                print('  python -m pip install "tracemeter[server]"')
+                print("  python -m tracemeter demo")
+            return 0
 
-    app = create_app(store=store, demo=True)
-    print(f"Serving at http://{args.host}:{args.port}")
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
-    return 0
+        app = create_app(store=store, demo=True)
+        print(f"Open http://{args.host}:{args.port} to explore {summary.trace_count} sample runs.")
+        print("Try Insights to compare models. Press Ctrl+C to stop the demo.", flush=True)
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        return 0
+    finally:
+        store.close()
 
 
 def _cmd_prices(args: argparse.Namespace) -> int:
@@ -150,7 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tracemeter",
         description="Explore the cost and latency of local LLM traces.",
-        epilog="New here? Run tracemeter demo for a temporary dashboard with sample data.",
+        epilog="New here? Run tracemeter demo to explore sample runs without an API key.",
     )
     from tracemeter import __version__
 
@@ -166,14 +203,20 @@ def build_parser() -> argparse.ArgumentParser:
     serve.set_defaults(func=_cmd_serve)
 
     demo = subparsers.add_parser(
-        "demo", help="Seed synthetic trace data and open the dashboard -- no API keys needed"
+        "demo", help="Explore sample runs in the dashboard or terminal without an API key"
     )
     demo.add_argument("--host", default="127.0.0.1")
     demo.add_argument("--port", type=int, default=8765)
     demo.add_argument(
         "--db", default=None, help="Save demo data to a new file (default: in memory)"
     )
-    demo.add_argument(
+    mode = demo.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--summary",
+        action="store_true",
+        help="Show sample spend and failures in the terminal without saving data",
+    )
+    mode.add_argument(
         "--no-serve",
         action="store_true",
         help="Save without serving (default: demo.db beside your trace database)",
@@ -219,6 +262,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
+    if len(sys.argv) == 1:
+        parser.print_help()
+        return
     args = parser.parse_args()
     sys.exit(args.func(args))
 

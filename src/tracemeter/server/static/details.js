@@ -33,30 +33,6 @@ async function load(title, path, params, render) {
     if (e.name !== "AbortError") body.textContent = e.message;
   }
 }
-export const guide = `<p>TraceMeter stores runs in a local SQLite file. A trace is one run. Each timed step in it is a span.</p>
-<h3>Trace an existing script</h3>
-<p>For OpenAI or Anthropic, use the same Python environment as your app. The script makes its usual calls and may incur charges.</p>
-<pre>tracemeter run app.py</pre>
-<p>Add <code>--name batch</code> before the script to group calls. For LiteLLM use <code>tracemeter run --provider litellm app.py</code>.</p>
-<h3>Record your first trace</h3>
-<p>Run this in Python in the same environment as TraceMeter.</p>
-<pre>import tracemeter as tm
-
-with tm.span("first_run"):
-    with tm.span("prepare"):
-        print("Hello, TraceMeter!")</pre>
-<p>Start <code>tracemeter serve</code> and open the printed URL. If the demo is running, stop it with Ctrl+C first. Refresh after each run.</p>
-<h3>See model costs</h3>
-<p>Wrap an existing client with <code>tm.instrument_openai(client)</code> or <code>tm.instrument_anthropic(client)</code> before making calls. Prices are estimates in USD. Unpriced calls are excluded from cost totals.</p>
-<h3>Keep prices current</h3>
-<p>TraceMeter uses bundled prices by default. Run <code>tracemeter prices enable</code> to download LiteLLM’s community rates for OpenAI and Anthropic and check daily during use. No API key is required. Run <code>tracemeter prices status</code> to check the cache or <code>tracemeter prices disable</code> to return to bundled rates. Recorded costs stay unchanged.</p>
-<h3>Understand spending</h3>
-<p>Open Insights to see trends, estimate a model switch and compare groups of runs. Use Budget to set a daily or monthly alert for this database in your browser.</p>
-<h3>Explore the demo</h3>
-<p>Run <code>tracemeter demo</code> for synthetic traces in memory. Choose a model to find its runs. Select two traces to compare steps, or filter by Error to investigate failures.</p>
-<p>Use <code>tracemeter where</code> to find the default database. Keep the server local. Exports can contain sensitive attributes.</p>`;
-$("#guide").onclick = () => open("Getting started", guide);
-
 function waterfall({ trace_id, spans }) {
   const start = Math.min(...spans.map((s) => s.start_time));
   const end = Math.max(...spans.map((s) => s.end_time ?? s.start_time));
