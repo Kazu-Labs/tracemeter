@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from tracemeter.browser import local_url, serve as serve_dashboard
+from tracemeter.browser import dashboard_url, local_url, serve as serve_dashboard
 from tracemeter.projects import add_database, database, list_projects, project_name, project_path
 from tracemeter.storage.sqlite_store import default_db_path
 
@@ -29,13 +29,28 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     from tracemeter.storage.sqlite_store import SqliteStore
 
+    focus = args.trace is not None or args.last or args.last_error
+    if focus and not database(args).is_file():
+        print("No database found. Check --db or --project.", file=sys.stderr)
+        return 1
     store = SqliteStore(database(args)) if args.db or args.project else SqliteStore.default()
+    if focus:
+        rows = store.list_traces(
+            trace_ids=[args.trace] if args.trace is not None else None,
+            status="error" if args.last_error else None,
+            limit=1,
+        )
+        if not rows:
+            target = "failed traces" if args.last_error else "matching traces"
+            print(f"No {target} in {store.db_path}. Check --db or --project.", file=sys.stderr)
+            return 1
+        args.trace = rows[0]["trace_id"]
     app = create_app(store=store, project=args.project)
 
     print(f"TraceMeter dashboard: reading {store.db_path}")
-    if not args.open:
+    if not args.open and args.port:
         url = local_url(args.host, args.port) or f"http://{args.host}:{args.port}"
-        print(f"Serving at {url}", flush=True)
+        print(f"Serving at {dashboard_url(url, args.trace)}", flush=True)
     serve_dashboard(app, args, uvicorn)
     return 0
 
@@ -142,7 +157,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             return 0
 
         app = create_app(store=store, demo=True)
-        if args.open:
+        if args.open or not args.port:
             print(f"Explore {summary.trace_count} sample runs.")
         else:
             url = local_url(args.host, args.port) or f"http://{args.host}:{args.port}"
@@ -208,6 +223,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_database(serve)
     serve.set_defaults(func=_cmd_serve)
     serve.add_argument("--open", action="store_true", help="Open the local dashboard in a browser")
+
+    focus = serve.add_mutually_exclusive_group()
+    focus.add_argument("--trace", metavar="ID", help="Focus the dashboard link on a specific trace")
+    focus.add_argument("--last", action="store_true", help="Focus on the most recent trace")
+    focus.add_argument(
+        "--last-error", action="store_true", help="Focus on the most recent failed trace"
+    )
 
     demo = subparsers.add_parser(
         "demo", help="Explore sample runs in the dashboard or terminal without an API key"

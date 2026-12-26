@@ -129,6 +129,10 @@ def create_app(
             return JSONResponse({"error": "trace not found"}, status_code=404)
         return {"trace_id": trace_id, "spans": spans}
 
+    @app.get("/api/previous-success")
+    def previous_success(trace_id: str):
+        return app.state.store.previous_success(trace_id)
+
     @app.get("/api/compare")
     def compare(trace_a: str, trace_b: str):
         spans_a = app.state.store.get_trace_spans(trace_a)

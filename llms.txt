@@ -17,7 +17,7 @@ Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http
 
 ## Trace a Python script without edits
 
-Use `tracemeter doctor` to check Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, reopen with `tracemeter serve --open`. Use `--port 0` to select a free port.
+Use `tracemeter doctor` to check Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, copy the printed command to reopen the exact trace or use `tracemeter serve --open --last-error` with the same project or database. Use `--last` for the newest trace or `--trace ID` to select a specific run. To investigate a failure, select Inspect step or Compare with last success. Use `--port 0` to select a free port.
 
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 

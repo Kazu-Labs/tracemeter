@@ -1542,3 +1542,66 @@ td .plain.bookmark {
     font-size: 17px;
   }
 }
+
+.failure {
+  margin: 18px 0 0;
+  padding: 16px;
+  background: color-mix(in srgb, var(--error) 5%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--error) 23%, var(--card));
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.failure strong {
+  color: var(--error);
+  font-size: 14px;
+  font-weight: 580;
+}
+.failure p {
+  margin: 5px 0 0;
+  color: var(--ink);
+  max-height: 6.6em;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.failure-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.failure-actions button {
+  height: 32px;
+  font-size: 12px;
+}
+@media (max-width: 650px) {
+  .comparison,
+  .comparison thead,
+  .comparison tbody {
+    display: block;
+  }
+  .comparison tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    padding: 10px 0;
+    gap: 6px;
+  }
+  .comparison :is(td, th) {
+    height: auto;
+    border: 0;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .comparison th:first-child {
+    display: none;
+  }
+  .comparison th {
+    background: transparent;
+  }
+  .comparison td:first-child {
+    grid-column: 1/-1;
+    font-weight: 600;
+  }
+}
