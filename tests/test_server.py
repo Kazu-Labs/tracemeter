@@ -403,3 +403,37 @@ def test_unpriced_runs_excluded_from_ranges_and_task_average(client):
     data = c.get("/api/insights").json()["pipelines"][0]
     assert data["runs"] == 3 and data["priced"] == 1
     assert data["avg_cost"] == priced[0]["total_cost_usd"]
+
+
+def test_previous_success_only_uses_complete_earlier_runs_of_same_task(client):
+    from tracemeter.tracer import Span
+
+    c, _ = client
+    store = c.app.state.store
+    for trace, start, end, name in [
+        ("old", 1, 2, "orders"),
+        ("previous", 2, 3, "orders"),
+        ("failed-child", 3, 4, "orders"),
+        ("similar", 4, 5, "orders v2"),
+        ("incomplete", 5, None, "orders"),
+        ("overlap", 6, 9, "orders"),
+        ("target", 7, 8, "orders"),
+        ("newer", 9, 10, "orders"),
+    ]:
+        store.write_span(Span(name, trace, span_id=trace, start_time=start, end_time=end))
+    store.write_span(
+        Span(
+            "orders",
+            "failed-child",
+            parent_span_id="failed-child",
+            start_time=3,
+            end_time=4,
+            status="error",
+        )
+    )
+    store.write_span(Span("orders", "similar", parent_span_id="similar", start_time=4, end_time=5))
+    for trace in ["old", "unknown"]:
+        assert c.get("/api/previous-success", params={"trace_id": trace}).json() is None
+    baseline = c.get("/api/previous-success", params={"trace_id": "target"}).json()
+    assert baseline["trace_id"] == "previous"
+    assert baseline["error_count"] == 0 and "attributes" not in baseline

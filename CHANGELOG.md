@@ -4,6 +4,8 @@ Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https:/
 
 ## [0.9.0] - Unreleased
 
+- Reopen a recorded run with `serve --open --last`, `--last-error` or `--trace ID`. A failed `run --open` prints a command for the exact trace and preserves the exit code.
+- Jump to the failed step and compare with the previous successful run of the same task. On small screens the comparison fits each step on its own row.
 - Open a live timeline of a single Python script or module with `tracemeter run --open app.py`. The server listens on loopback and accepts `--port 0` for a free port.
 - The dashboard checks for local changes every two seconds. Pause updates or resume without losing your filters.
 - Estimate the cost per task, per 1,000 runs and at a chosen volume in Insights. Only fully priced runs contribute to the average.

@@ -129,3 +129,50 @@ def test_python_module_entrypoint():
 
     assert invoke("--version").strip() == f"tracemeter {__version__}"
     assert "tracemeter demo" in invoke()
+
+
+def test_serve_focus_links(tmp_path, monkeypatch, capsys):
+    from tracemeter.storage.sqlite_store import SqliteStore
+    from tracemeter.tracer import Tracer
+
+    db = tmp_path / "team.db"
+    store = SqliteStore(db)
+    with Tracer(store).span("checkout") as failed:
+        with Tracer(store).span("payment") as step:
+            step.record_exception(ValueError("invalid"))
+    with Tracer(store).span("checkout") as latest:
+        pass
+    store.close()
+    parser = build_parser()
+    monkeypatch.setattr("tracemeter.cli.serve_dashboard", lambda *args: None)
+
+    def serve(*flags):
+        args = parser.parse_args(["serve", "--db", str(db), *flags])
+        return args.func(args)
+
+    assert serve("--last-error") == 0
+    assert "#traces?run=" + failed.trace_id in capsys.readouterr().out
+    assert serve("--last") == 0
+    assert "#traces?run=" + latest.trace_id in capsys.readouterr().out
+    assert serve("--trace", failed.trace_id) == 0
+    assert "#traces?run=" + failed.trace_id in capsys.readouterr().out
+    assert serve("--trace", "missing") == 1
+    assert "No matching traces" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        serve("--trace", failed.trace_id, "--last")
+
+
+def test_focus_missing_project_does_not_create_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    args = build_parser().parse_args(["serve", "--project", "missing-project", "--last-error"])
+    assert args.func(args) == 1
+    assert not (tmp_path / ".tracemeter").exists()
+
+
+def test_serve_stops_cleanly_on_ctrl_c(tmp_path, monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("uvicorn.run", stop)
+    args = build_parser().parse_args(["serve", "--db", str(tmp_path / "stop.db")])
+    assert args.func(args) == 0

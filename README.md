@@ -5,20 +5,20 @@
 
 **See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
 
-**Try 71 sample runs without an account or API key.** This checkout previews v0.9.0. From the repository root, use [uv](https://docs.astral.sh/uv/) to open the local dashboard.
+**Try 71 sample runs without an account or API key.** With [uv](https://docs.astral.sh/uv/) and Git installed, run this from any directory to open the latest GitHub preview.
 
 ```sh
-uv run --extra server tracemeter demo --open
+uvx --from "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main" tracemeter demo --open
 ```
 
-**Using pip?** Run these commands from the repository root in a Python 3.9+ virtual environment.
+**Using pip?** Run these commands in a Python 3.9+ virtual environment. If you already cloned the repository, you can install `".[server]"` from its root instead.
 
 ```sh
-python -m pip install ".[server]"
+python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main"
 python -m tracemeter demo --open
 ```
 
-Choose **Compare models** and then **See estimate**. Choose **Trace your app** when you’re ready to try your own script. Omit `--open` to copy the local URL yourself.
+Choose **Compare models** and then **See estimate**. Choose **Trace your app** when you’re ready to try your own script. If you started with uvx, use the pip install command above in your app’s environment first. Omit `--open` to copy the local URL yourself.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -36,7 +36,7 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 
 1. Choose **Compare models**. Under **Compare groups**, the 45 `rag_pipeline` runs include retrieval, embeddings and generation. Compare cost alongside median latency and errors.
 2. In **Cost simulator**, use `gpt-4o` and `gpt-4o-mini`. Enter `100000` in **Monthly calls**. With the bundled rates and this sample’s average tokens per generation call, the estimate drops from **$739.36 to $44.36 per month**. Actual usage, quality and latency may change. Clear the field to return to recorded volume.
-3. Return to **Overview** and select **Inspect failures**. Open an agent run and expand the calculator step to see the timeout.
+3. Return to **Overview** and select **Inspect failures**. Open the latest failure. Choose **Inspect step** to jump to the calculator timeout or **Compare with last success** to see which steps changed.
 4. Choose **Budget** to set a daily or monthly alert. Warnings at 80% and 100% track known spend across this database, even when filters are active. Budgets stay in this browser, reset on UTC boundaries, and never block calls.
 
 | Question | Where to look |
@@ -54,7 +54,17 @@ Already using OpenAI or Anthropic? Install TraceMeter in the same environment as
 tracemeter run --open app.py
 ```
 
-The browser opens on this run. **Live** checks for changes every two seconds and shows steps as they finish. Click **Live** to pause and **Paused** to resume. After a successful run, press Ctrl+C to close the server. If the script fails, the command exits with the script’s error. Use `tracemeter serve --open` to inspect the recorded failure.
+The browser opens on this run. **Live** checks for changes every two seconds and shows steps as they finish. Click **Live** to pause and **Paused** to resume. After a successful run, press Ctrl+C to close the server. If the script fails, the command exits with the script’s error. Copy the command printed in the terminal to reopen that exact trace without calling the provider again.
+
+To revisit a run later, use one of these commands. Add the same `--project` or `--db` option you used to record it.
+
+```sh
+tracemeter serve --open --last-error
+tracemeter serve --open --last
+tracemeter serve --open --trace TRACE_ID
+```
+
+**Inspect step** opens the failed step in the timeline. **Compare with last success** appears when the same task has an earlier successful run in this database. TraceMeter matches the exact root name and skips incomplete and overlapping runs. A failure may stop early, so check which steps ran before comparing total cost or time.
 
 - **Group related work.** With `--open`, the script or module name identifies the task. Use `tracemeter run --open --name reply app.py` for a more specific name.
 - **Find a run.** Press `/` to search by trace or step name. Select a model or status, then use **Filters** for error text, duration in milliseconds or cost in USD. Cost ranges exclude traces with unpriced calls. Exports keep every step of each matching trace.

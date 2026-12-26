@@ -158,3 +158,5 @@ raise SystemExit(17)
     assert root["status"] == "error" and root["name"] == "job"
     assert child["parent_span_id"] == root["span_id"]
     assert "#traces?run=" + root["trace_id"] in result.stderr
+    assert "tracemeter serve --open --trace " + root["trace_id"] in result.stderr
+    assert "--db " in result.stderr and "test.db" in result.stderr

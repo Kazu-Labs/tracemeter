@@ -45,13 +45,17 @@ function guide() {
   open(
     "Getting started",
     `
-    ${demo ? `<p>Stop the demo with Ctrl+C. Install TraceMeter in your app’s Python environment if needed. For a source checkout, run this from its root.</p>${snippet('python -m pip install ".[server]"')}` : ""}
+    ${demo ? `<p>Stop the demo with Ctrl+C. Install TraceMeter in your app’s Python environment if needed. To install the GitHub preview, run the following command.</p>${snippet('python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main"')}` : ""}
     <h3>Trace an existing script</h3>${record}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
-    <p>Run <code>tracemeter doctor</code> to check your setup. The dashboard stays open after a successful run. Press Ctrl+C to stop it.</p>
+    <p>Run <code>tracemeter doctor</code> to check your setup. Press Ctrl+C to stop the dashboard after a successful run. To revisit a failed run, use the command printed in your terminal.</p>
     <details><summary>Explore the dashboard</summary><p>Press <code>/</code> to search traces and <code>?</code> for this guide. Open a trace to save it or copy its local link. Saved traces stay in this browser for the same database and port.</p>
     <p>Live checks every two seconds. Updates wait while you inspect a dialog or expanded step. Choose Live to pause. In Insights, use Cost per task to estimate spend for a different volume.</p></details>
     ${custom ? "" : `<details><summary>Try a Python example without an API key</summary>${example}${demo ? "<p>Start the dashboard with <code>python -m tracemeter serve</code> after running the example.</p>" : ""}</details>`}
+    <details><summary>Investigate a failure</summary>
+    <p>Choose Error in Traces, open a run and select Inspect step. Compare with last success shows the previous completed success with the same trace name. Runs that stopped early may have fewer steps.</p>
+    <p>To reopen the most recent failure after stopping the dashboard, use this command with the same database.</p>
+    ${snippet("tracemeter serve --open --last-error" + (project ? " --project " + project : custom ? ' --db "PATH_TO_DB"' : ""))}</details>
     <details><summary>Track separate projects</summary>
     <p>Replace <code>support</code> with a short lowercase name. Each project has its own local data and budget. Stop the running dashboard before starting another on the same port.</p>
     ${snippet("tracemeter run --open --project support --name first_run app.py")}

@@ -1,6 +1,5 @@
 import { $, icon, esc, get } from "./ui.js";
-import { waterfall } from "./details.js";
-import { traceActions } from "./bookmarks.js";
+import { waterfall, wireTrace } from "./details.js";
 
 export function liveUpdates(refresh) {
   const toggle = $("#live");
@@ -51,7 +50,8 @@ export async function watch(id, running, signal) {
   box.innerHTML = `<div class="heading"><h2>${esc(name)} ${active || spans.length ? `<span class="badge ${failed ? "bad" : ""}">${status}</span>` : ""}</h2>
   <a href="#traces">All traces ${icon("right")}</a></div>
   <div class="watched">${spans.length ? waterfall({ trace_id: id, spans }) : `<p>${active ? "Waiting for the first step to finish. Each step appears here when it completes." : "This trace isn’t in the current database. Open the link with the original project and port."}</p>`}</div>`;
-  if (spans.length) traceActions(box.querySelector(".watched"), id);
+  if (spans.length)
+    wireTrace(box.querySelector(".watched"), { trace_id: id, spans }, signal);
   $("#message").hidden = true;
   box.hidden = false;
 }

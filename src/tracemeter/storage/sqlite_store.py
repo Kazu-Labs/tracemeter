@@ -238,6 +238,32 @@ class SqliteStore:
             trace["name"] = trace["name"] or "(unnamed trace)"
         return traces
 
+    def previous_success(self, trace_id: str) -> Optional[dict[str, Any]]:
+        """Find the latest completed run of the same task before this run began."""
+        rows = self._read(
+            """
+            WITH current AS (
+                SELECT name, (SELECT MIN(start_time) FROM spans WHERE trace_id = ?) AS started
+                FROM spans WHERE trace_id = ? AND parent_span_id IS NULL
+                ORDER BY start_time, span_id LIMIT 1
+            )
+            SELECT candidate.trace_id
+            FROM current JOIN spans AS candidate ON candidate.name = current.name
+            WHERE candidate.parent_span_id IS NULL AND candidate.start_time < current.started
+              AND NOT EXISTS (
+                  SELECT 1 FROM spans AS step
+                  WHERE step.trace_id = candidate.trace_id
+                    AND (step.status = 'error' OR step.end_time IS NULL
+                         OR step.end_time > current.started)
+              )
+            ORDER BY candidate.start_time DESC, candidate.trace_id LIMIT 1
+            """,
+            [trace_id, trace_id],
+        )
+        if not rows:
+            return None
+        return next(iter(self.list_traces(trace_ids=[rows[0]["trace_id"]])), None)
+
     def cost_summary(
         self,
         group_by: str = "model",
