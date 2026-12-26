@@ -446,3 +446,23 @@ async def test_async_responses(tmp_path):
     assert len(spans) == 2
     for span in spans:
         assert span["attributes"]["tracemeter.cost.usd"] == 0.000045
+
+
+def test_responses_nested_dictionary_event(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    event = SimpleNamespace(type="response.completed", response={
+        "model": "gpt-4o-mini",
+        "status": "completed",
+        "usage": {
+            "input_tokens": 100, "output_tokens": 50,
+            "output_tokens_details": {"reasoning_tokens": 2},
+        },
+    })
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: iter([event])))
+    stream = instrument_openai(client, tracer).responses.create(model="alias", stream=True)
+    assert list(stream) == [event]
+    span, = store.export_spans()
+    attrs = span["attributes"]
+    assert attrs["openai.response.status"] == "completed"
+    assert attrs["tracemeter.cost.usd"] == 0.000045
+    assert attrs["tracemeter.usage.reasoning_tokens"] == 2

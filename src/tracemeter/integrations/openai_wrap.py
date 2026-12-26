@@ -34,31 +34,36 @@ def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     return (input_tokens, output_tokens, reasoning_tokens)
 
 
+def _field(obj: Any, key: str, default: Any = None) -> Any:
+    # Earlier Responses SDKs may leave nested streaming payloads as dicts.
+    return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
+
+
 def _response_usage(event: Any) -> Optional[tuple[int, int, int]]:
-    if getattr(event, "type", "") in ("response.created", "response.in_progress", "response.queued"):
+    if _field(event, "type", "") in ("response.created", "response.in_progress", "response.queued"):
         return None
-    response = getattr(event, "response", event)
-    usage = getattr(response, "usage", None)
+    response = _field(event, "response", event)
+    usage = _field(response, "usage", None)
     if usage is None:
         return None
-    inputs = getattr(usage, "input_tokens", None)
-    outputs = getattr(usage, "output_tokens", None)
+    inputs = _field(usage, "input_tokens", None)
+    outputs = _field(usage, "output_tokens", None)
     if inputs is None or outputs is None:
         return None
-    details = getattr(usage, "output_tokens_details", None)
-    return inputs, outputs, getattr(details, "reasoning_tokens", 0) or 0
+    details = _field(usage, "output_tokens_details", None)
+    return inputs, outputs, _field(details, "reasoning_tokens", 0) or 0
 
 
 def _response_metadata(span, event: Any) -> Optional[str]:
-    response = getattr(event, "response", event)
-    status = getattr(response, "status", None)
+    response = _field(event, "response", event)
+    status = _field(response, "status", None)
     if status:
         span.set_attribute("openai.response.status", status)
-    if status in ("failed", "cancelled") or getattr(event, "type", "") in ("response.failed", "error"):
+    if status in ("failed", "cancelled") or _field(event, "type", "") in ("response.failed", "error"):
         # Do not copy the provider's error payload, which can contain user input.
         span.status = "error"
         span.error_message = "OpenAI response " + (status or "failed")
-    return getattr(response, "model", None)
+    return _field(response, "model", None)
 
 
 def _is_streaming(kwargs: dict) -> bool:
