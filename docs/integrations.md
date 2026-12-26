@@ -4,7 +4,7 @@
 
 ## Run without code changes
 
-Install `python -m pip install --upgrade "tracemeter[server]>=0.6.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+Install `python -m pip install --upgrade "tracemeter[server]>=0.7.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
 
 | Existing command | With tracing |
 | --- | --- |
@@ -43,7 +43,7 @@ The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
 
 ## OpenAI streaming
 
-Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.6.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
+Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.7.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
 
 ### Responses
 

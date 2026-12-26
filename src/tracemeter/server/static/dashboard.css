@@ -1112,3 +1112,136 @@ summary small {
     gap: 6px;
   }
 }
+
+/* First run and demo shortcuts */
+body:not([data-view="overview"]) #tour {
+  display: none;
+}
+#tour,
+.start-actions,
+.snippet {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#tour {
+  padding: 12px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+#tour strong {
+  font-weight: 600;
+  margin-right: 10px;
+}
+#tour a,
+#tour .plain {
+  color: var(--muted);
+  font-weight: 500;
+}
+#tour a:hover,
+#tour .plain:hover {
+  color: var(--ink);
+}
+#tour svg {
+  color: var(--accent);
+}
+#connect {
+  margin-left: auto;
+}
+#start {
+  max-width: 630px;
+  margin: 6vh auto;
+  padding: clamp(18px, 4vw, 40px);
+}
+#start h2 {
+  font-size: 25px;
+}
+.start-actions {
+  margin: 20px 0;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#start small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.snippet {
+  background: var(--subtle);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 12px 0;
+  gap: 8px;
+}
+.snippet pre {
+  padding: 0;
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.snippet .copy {
+  height: 32px;
+  align-self: flex-start;
+  font-size: 12px;
+}
+#body details:has(.snippet) summary,
+#body details:has(p) summary {
+  display: block;
+  font-weight: 540;
+  line-height: 1.5;
+}
+#body details:has(p) summary:before {
+  content: "＋ ";
+  color: var(--muted);
+}
+#body details[open]:has(p) summary:before {
+  content: "− ";
+}
+@media (max-width: 720px) {
+  #tour {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 14px;
+  }
+  #tour strong {
+    grid-column: 1/-1;
+  }
+  #tour .plain,
+  #tour a {
+    padding: 0;
+    font-size: 12px;
+    gap: 5px;
+    justify-content: flex-start;
+  }
+  #connect {
+    margin: 0;
+    grid-column: 1/-1;
+  }
+  #start {
+    margin: 0 auto;
+  }
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 6px;
+}
+.volume input {
+  width: 54%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.volume [aria-invalid="true"] {
+  border-color: var(--error);
+}
+#estimate {
+  line-height: 1.5;
+}

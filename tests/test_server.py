@@ -275,3 +275,15 @@ def test_report_download(client):
     assert "Pipeline 01" in response.text and trace_id not in response.text
     assert "gpt-4o-mini" not in response.text and "call_model" not in response.text
     assert c.get("/api/export?format=html&name=missing").status_code == 404
+
+
+def test_setup_instructions_follow_database_without_disclosing_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRACEMETER_DB_PATH", str(tmp_path / "default.db"))
+    for filename, custom in [("default.db", "false"), ("private-name.db", "true")]:
+        store = SqliteStore(tmp_path / filename)
+        try:
+            html = TestClient(create_app(store=store)).get("/").text
+            assert f'data-custom-db="{custom}"' in html
+            assert filename not in html
+        finally:
+            store.close()

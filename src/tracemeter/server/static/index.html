@@ -14,7 +14,7 @@
     </script>
     <script type="module" src="/static/dashboard.js"></script>
   </head>
-  <body data-budget-scope="BUDGET_SCOPE">
+  <body data-budget-scope="BUDGET_SCOPE" data-custom-db="CUSTOM_DB">
     <header>
       <div class="wrap">
         <a class="brand" href="#overview"
@@ -98,8 +98,17 @@
         ></label>
         <button class="plain" id="reset">Reset</button>
       </div>
+      <section id="start" class="card" hidden></section>
       <div id="message" role="status">Loading traces…</div>
       <div id="content" hidden>
+        <section id="tour" class="card" aria-label="Explore sample data" hidden>
+          <strong>Explore sample runs</strong>
+          <a href="#insights"><i data-icon="chart"></i>Compare models</a>
+          <button id="failures" class="plain">
+            <i data-icon="error"></i>Inspect failures
+          </button>
+          <button id="connect">Trace your app <i data-icon="right"></i></button>
+        </section>
         <div id="insights" hidden>
           <section id="findings" aria-label="Key findings"></section>
           <small id="coverage" hidden></small>

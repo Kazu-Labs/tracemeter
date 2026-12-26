@@ -154,12 +154,12 @@ def _agent_run(rng: random.Random, trace_id: str, t0: float, fail: bool) -> list
     if fail:
         tool_call = _span(
             trace_id, root_id, "call_tool_calculator", cursor, d, {},
-            status="error", error_message="RuntimeError: tool timed out after 5s",
+            status="error", error_message="RuntimeError: calculator tool timed out",
         )
         cursor += d
         root = _span(
             trace_id, None, "agent_run", t0, cursor - t0, {}, span_id=root_id,
-            status="error", error_message="RuntimeError: tool timed out after 5s",
+            status="error", error_message="RuntimeError: calculator tool timed out",
         )
         return [root, plan, tool_call]
 

@@ -3,31 +3,35 @@
 [![CI](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml/badge.svg)](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tracemeter.svg)](https://pypi.org/project/tracemeter/)
 
-**Track LLM costs, latency, and failures locally.** Compare runs, estimate the cost of switching models, and set a spending alert. TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
+**See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
+
+Explore 71 sample runs without an account or API key. With Python 3.9+ in a virtual environment, run
+
+```sh
+python -m pip install --upgrade "tracemeter[server]>=0.7.0"
+python -m tracemeter demo
+```
+
+Open the URL in your terminal and choose **Compare models**. To use your own data, choose **Trace your app**.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
-![TraceMeter compares 45 sample runs, estimates a 94% cost reduction for the same tokens on GPT-4o mini, and shows a monthly budget warning.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
+![TraceMeter compares 45 sample runs and projects $695 in monthly savings at 100,000 generation calls before showing a budget alert.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
-[Download the demo (MP4, 26 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/insights.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png)
+[Download the demo (MP4, 28 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/insights.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png)
 
 ## Try the dashboard
 
-Use Python 3.9+ in a virtual environment. The same install command upgrades an existing dashboard.
+The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
 
-```sh
-python -m pip install --upgrade "tracemeter[server]>=0.6.0"
-tracemeter demo
-```
-
-Open the URL printed in your terminal, usually [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls.
+**Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures. This also works with just `python -m pip install tracemeter`. Without the dashboard dependencies, `demo` shows the same summary and prints the dashboard install command.
 
 **Follow the demo**
 
-1. Open **Insights**. Select a finding to inspect the traces behind high spending, a change in median latency, or a failed run.
-2. In **Compare groups**, choose `rag_pipeline`. Compare 20 GPT-4o runs with 25 GPT-4o mini runs. The table includes every step, from retrieval to generation.
-3. In **Cost simulator**, choose `gpt-4o` and try `gpt-4o-mini`. Repricing the same tokens at bundled rates gives a **94% lower estimate** for these generation calls. This leaves your traces unchanged. Actual token counts, quality, and latency can vary.
-4. Select **Budget** and enter a daily or monthly limit in USD. The dashboard warns at **80%** and **100%**. It checks all known spend in this database every minute while visible, even when a filter is active. Limits are saved in this browser, reset on UTC boundaries, and never block calls. The demo’s current-month spend depends on today’s date.
+1. Choose **Compare models**. Under **Compare groups**, the 45 `rag_pipeline` runs include retrieval, embeddings and generation. Compare cost alongside median latency and errors.
+2. In **Cost simulator**, use `gpt-4o` and `gpt-4o-mini`. Enter `100000` in **Monthly calls**. With the bundled rates and this sample’s average tokens per generation call, the estimate drops from **$739.36 to $44.36 per month**. Actual usage, quality and latency may change. Clear the field to return to recorded volume.
+3. Return to **Overview** and select **Inspect failures**. Open an agent run and expand the calculator step to see the timeout.
+4. Choose **Budget** to set a daily or monthly alert. Warnings at 80% and 100% track known spend across this database, even when filters are active. Budgets stay in this browser, reset on UTC boundaries, and never block calls.
 
 | Question | Where to look |
 | --- | --- |
@@ -40,7 +44,7 @@ Open the URL printed in your terminal, usually [http://127.0.0.1:8765](http://12
 Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Stop the demo with Ctrl+C, then run your existing script through TraceMeter. Your script makes its usual provider calls, which may incur charges.
 
 ```sh
-tracemeter run app.py
+tracemeter run --name first_run app.py
 tracemeter serve
 ```
 
@@ -49,7 +53,7 @@ Use `tracemeter run --name orders python -m my_app` to group calls under one run
 **Try it without an API key.** Save [offline.py](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/examples/offline.py) in an empty directory. It uses the OpenAI SDK with a simulated local reply and synthetic usage. Run these commands there, then open `tracemeter.html` in your browser.
 
 ```sh
-python -m pip install --upgrade "tracemeter[openai]>=0.6.0"
+python -m pip install --upgrade "tracemeter[openai]>=0.7.0"
 tracemeter run --db run.db --name orders offline.py
 tracemeter check --db run.db --max-cost 0.01
 tracemeter report --db run.db
@@ -72,7 +76,7 @@ with tm.span("first_run"):
     print(prepare())
 ```
 
-Run both commands in the same environment.
+Stop the demo first. Run both commands in the same environment. If `tracemeter serve` is already waiting for the first trace, run just the first command in a second terminal.
 
 ```sh
 python first_run.py
@@ -83,7 +87,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.6.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.7.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -154,7 +158,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or subcommand unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.6.0 or later. |
+| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Repeat the upgrade command above if the version is below 0.7.0. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |
