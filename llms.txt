@@ -4,12 +4,14 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 
 ## Quickstart
 
-Use Python 3.9+ in a virtual environment. For the v0.9.0 preview with synthetic data, run these commands at the repository root. No API keys are needed.
+Use Python 3.9+ in a virtual environment. Run the GitHub preview from any directory. From a checkout, install `".[server]"` instead. No API keys are needed.
 
 ```sh
-python -m pip install ".[server]"
+python -m pip install "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
 python -m tracemeter demo --open
 ```
+
+Check `python -m tracemeter --version` first if using PyPI. With versions before 0.9.0, omit `--open` and open the printed URL. Live timelines, task projections and capture checks require 0.9.0 or later.
 
 Choose **Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
 
@@ -17,7 +19,7 @@ Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http
 
 ## Trace a Python script without edits
 
-Use `tracemeter doctor` to check Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, copy the printed command to reopen the exact trace or use `tracemeter serve --open --last-error` with the same project or database. Use `--last` for the newest trace or `--trace ID` to select a specific run. To investigate a failure, select Inspect step or Compare with last success. Use `--port 0` to select a free port.
+Use `tracemeter doctor` to check your TraceMeter version, Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, copy the printed command to reopen the exact trace or use `tracemeter serve --open --last-error` with the same project or database. Use `--last` for the newest trace or `--trace ID` to select a specific run. To investigate a failure, select Inspect step or Compare with last success. Use `--port 0` to select a free port.
 
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 
@@ -27,7 +29,7 @@ Run `tracemeter run --project support --summary app.py` to keep a named database
 
 ## CI checks and offline reports
 
-`tracemeter check --db run.db --max-cost 1 --max-errors 0 --json` exits 0 for pass, 1 for failed limits and 2 for missing traces or invalid input. Use `--baseline previous.db --max-cost-increase-pct 10` to check average cost per run. `tracemeter report --db run.db -o summary.html` saves an offline aggregate report with pipeline names hidden. [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md).
+`tracemeter check --db run.db --max-cost 1 --max-errors 0 --json` exits 0 for pass, 1 for failed limits and 2 for missing traces or invalid input. Cost checks fail on runs without recorded prices by default. Add `--require-model-calls` to require a detected model call in every run. Use `--baseline previous.db --max-cost-increase-pct 10` to check average cost per run. `tracemeter report --db run.db -o summary.html` saves an offline aggregate report with pipeline names hidden. [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md).
 
 ## Pricing
 

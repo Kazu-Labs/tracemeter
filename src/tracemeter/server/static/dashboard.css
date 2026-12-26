@@ -1633,3 +1633,35 @@ td .plain.bookmark {
   display: block;
   margin: 0;
 }
+
+.guide-actions {
+  flex-wrap: wrap;
+}
+.setup-flow p {
+  font-size: 13px;
+  margin: 8px 0 12px;
+}
+.setup-flow h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.setup-flow h3 small {
+  font-weight: 450;
+}
+.setup-flow .fields {
+  margin-top: 14px;
+}
+.setup-flow details {
+  margin-top: 18px;
+}
+.setup-flow summary {
+  padding-bottom: 4px;
+  font-size: 13px;
+}
+@media (max-width: 460px) {
+  .setup-flow .fields {
+    grid-template-columns: 1fr;
+  }
+}

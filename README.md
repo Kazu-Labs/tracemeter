@@ -5,22 +5,26 @@
 
 **See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
 
-**Try 71 sample runs without an account or API key.** With [uv](https://docs.astral.sh/uv/) and Git installed, run this from any directory to open the latest GitHub preview.
+**Try 71 sample runs without an account or API key.** Run this from any directory with [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uvx --from "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main" tracemeter demo --open
+uvx --from "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip" tracemeter demo --open
 ```
 
-**Using pip?** Run these commands in a Python 3.9+ virtual environment. If you already cloned the repository, you can install `".[server]"` from its root instead.
+**Using pip?** In your app’s Python 3.9+ virtual environment, run
 
 ```sh
-python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main"
+python -m pip install "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
 python -m tracemeter demo --open
 ```
 
-The commands above install the **v0.9.0 GitHub preview**. For the published PyPI version, use `python -m pip install "tracemeter[server]"` and `python -m tracemeter demo`. The live timeline, task projections and capture checks below require the preview.
+<!-- preview-only -->
+These commands install the **GitHub preview** directly from the source archive. No Git installation required. From a checkout, use `python -m pip install ".[server]"`.
 
-Choose **Compare models** and then **See estimate**. Choose **Trace your app** when you’re ready to try your own script. If you started with uvx, use the pip install command above in your app’s environment first. Omit `--open` to copy the local URL yourself.
+**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The live timeline, task projections and capture checks in this guide require 0.9.0 or later. Check your version with `python -m tracemeter --version`.
+<!-- /preview-only -->
+
+Choose **Compare models → See estimate** to explore savings. Choose **Trace your app** to get commands for your Python script. The demo uses its own temporary database. Omit `--open` to copy the local URL yourself.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -129,7 +133,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install ".[server,openai]"` from this checkout and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+After installing TraceMeter, run `python -m pip install "openai>=1.66.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -217,11 +221,11 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 ## Troubleshooting
 
-Run `tracemeter doctor` in your app environment to check Python, installed SDKs, database access, pricing and dashboard dependencies. Add `--project support` or `--db run.db` to check a specific database. The checks work offline and make no model calls. Use `--json` for automation. An unavailable database or invalid price table returns exit code 1. Missing optional packages include install instructions.
+Run `tracemeter doctor` in your app environment to check your TraceMeter version, Python, installed SDKs, database access, pricing and dashboard dependencies. Add `--project support` or `--db run.db` to check a specific database. The checks work offline and make no model calls. Use `--json` for automation. An unavailable database or invalid price table returns exit code 1. Missing optional packages include install instructions.
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Install from this checkout for the v0.9.0 preview. |
+| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Run the pip command at the top of this guide with the same Python interpreter. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Use `tracemeter run --open --port 0 app.py` to select a free port, or choose a fixed port with `--port 8766`. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |

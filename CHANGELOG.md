@@ -4,6 +4,9 @@ Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https:/
 
 ## [0.9.0] - Unreleased
 
+- Move from the demo to a live trace without stopping the demo. **Trace your app** prepares install and launch commands for your Python file and client.
+- Check the installed version and source with `tracemeter doctor`. The GitHub quickstart works without Git, and the PyPI description now installs the exact release it documents.
+
 - Distinguish missing cost data, unpriced calls and explicit zero prices. Cost checks now fail on runs without prices by default. Use `--require-model-calls` to check capture independently.
 - Try an isolated priced example in the dashboard. Open a recorded trace to inspect the most expensive step or diagnose missing usage and rates.
 - Choose one task for projections, model simulation and group comparisons. Estimates show how many runs contributed.

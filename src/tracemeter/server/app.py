@@ -14,8 +14,12 @@ import io
 import json
 import secrets
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from typing import Optional
+
+from tracemeter import __version__
+from tracemeter.installation import DASHBOARD_INSTALL, app_install
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -23,7 +27,7 @@ try:
     from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
-        "The dashboard server requires the 'server' extra: pip install 'tracemeter[server]'"
+        f"The dashboard server requires the server extra. Run {DASHBOARD_INSTALL}"
     ) from exc
 
 from tracemeter.compare import compare_traces
@@ -51,6 +55,8 @@ def create_app(
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
+    source, install = app_install()
+
     @app.get("/", response_class=HTMLResponse)
     def index():
         html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
@@ -63,6 +69,8 @@ def create_app(
             and app.state.store.db_path.resolve() != default_db_path().resolve()
         )
         html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom).lower())
+        html = html.replace("INSTALL_SOURCE", source).replace("INSTALL_COMMAND", escape(install))
+        html = html.replace("APP_VERSION", escape(__version__))
         html = html.replace("PROJECT_NAME", project or "")
         return html.replace("Local DB", "Demo data" if demo else project or "Local DB")
 

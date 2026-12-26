@@ -1,4 +1,4 @@
-import { $, icon } from "./ui.js";
+import { $, icon, esc } from "./ui.js";
 import { open, pricedExample } from "./details.js";
 
 const demo = document.body.dataset.budgetScope === "demo";
@@ -9,12 +9,10 @@ const script = project
   ? `python -m tracemeter run --project ${project} --name first_run app.py`
   : custom
     ? 'python -m tracemeter run --db "PATH_TO_DB" --name first_run app.py'
-    : demo
-      ? "python -m tracemeter run --open app.py"
-      : "python -m tracemeter run --name first_run app.py";
+    : "python -m tracemeter run --name first_run app.py";
 
 function snippet(code) {
-  return `<div class="snippet"><pre>${code}</pre><button type="button" class="copy">Copy</button></div>`;
+  return `<div class="snippet"><pre>${esc(code)}</pre><button type="button" class="copy">Copy</button></div>`;
 }
 document.addEventListener("click", async (event) => {
   const button = event.target.closest(".snippet .copy");
@@ -41,13 +39,74 @@ with tm.span("first_run"):
   ${snippet(project ? `python -m tracemeter run --project ${project} first_run.py` : "python first_run.py")}
   <p>Open <strong>first_run</strong> and expand <strong>prepare</strong>. This script records timing only. A dash means no price was recorded.</p>`;
 
+const { version, source, install } = document.body.dataset;
+
+function connect() {
+  const location =
+    source === "Checkout"
+      ? " Run this from the TraceMeter checkout."
+      : source === "Wheel"
+        ? " Run this in the folder containing the wheel."
+        : "";
+  open(
+    "Trace your app",
+    `
+    <div class="setup-flow">
+      <p>Open a second terminal and activate your app’s Python environment.</p>
+      <h3>1. Install TraceMeter <small>${esc(version)} · ${esc(source)}</small></h3>
+      <p>Skip this step if you already have this version.${location}</p>
+      ${snippet(install)}
+      <h3>2. Run your script</h3>
+      <div class="fields">
+        <label class="analysis-field">Python file
+          <input class="control" id="scriptFile" type="text" value="app.py" autocomplete="off" spellcheck="false" aria-describedby="fileHint">
+        </label>
+        <label class="analysis-field">Client
+          <span class="control"><select id="client">
+            <option value="auto">OpenAI or Anthropic</option>
+            <option value="litellm">LiteLLM</option>
+          </select>${icon("down")}</span>
+        </label>
+      </div>
+      <p id="fileHint" class="bad" hidden>Enter a .py file path. Leave out quotes, commands and arguments.</p>
+      <div id="runCommand">${snippet("")}</div>
+      <p>Run from your app folder to see a live trace in a new tab. Your script makes its usual API calls and may incur charges.</p>
+      <details><summary>Check setup without making a call</summary>
+        <p>Check your version, client, database and pricing offline.</p>
+        ${snippet("python -m tracemeter doctor")}
+      </details>
+    </div>`,
+  );
+  const file = $("#scriptFile"),
+    client = $("#client"),
+    run = $("#runCommand");
+  function update() {
+    const path = file.value.trim();
+    // Only generate commands for plain file paths. Never interpret shell input.
+    const valid = /^(?!-)[\p{L}\p{N}_./\\: -]+\.py$/iu.test(path);
+    $("#fileHint").hidden = valid;
+    file.setAttribute("aria-invalid", String(!valid));
+    run.hidden = !valid;
+    const provider = client.value === "litellm" ? " --provider litellm" : "";
+    const arg = path.includes(" ") || path.includes("\\") ? `"${path}"` : path;
+    run.querySelector("pre").textContent = valid
+      ? `python -m tracemeter run --open --port 0${provider} ${arg}`
+      : "";
+    run.querySelector("button").textContent = "Copy";
+  }
+  file.onfocus = () => file.select();
+  file.oninput = client.onchange = update;
+  update();
+}
+
 function guide() {
   open(
     "Getting started",
     `
-    ${demo ? `<p>Stop the demo with Ctrl+C. Install TraceMeter in your app’s Python environment if needed. To install the GitHub preview, run the following command.</p>${snippet('python -m pip install "tracemeter[server] @ git+https://github.com/Kazu-Labs/tracemeter.git@main"')}` : ""}
-    <button id="guideSample">Try a priced example</button>
-    <h3>Trace an existing script</h3>${record}
+    <p>TraceMeter ${esc(version)} · ${esc(source)}</p>
+    <div class="actions guide-actions">${demo ? '<button id="guideConnect" class="primary">Trace your app</button>' : ""}
+    <button id="guideSample">Try a priced example</button></div>
+    ${demo ? "" : `<h3>Trace an existing script</h3>${record}`}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
     <p>Run <code>tracemeter doctor</code> to check your setup. Press Ctrl+C to stop the dashboard after a successful run. To revisit a failed run, use the command printed in your terminal.</p>
     <details><summary>Explore the dashboard</summary><p>Press <code>/</code> to search traces and <code>?</code> for this guide. Open a trace to save it or copy its local link. Saved traces stay in this browser for the same database and port.</p>
@@ -69,6 +128,7 @@ function guide() {
   `,
   );
   $("#guideSample").onclick = pricedExample;
+  if (demo) $("#guideConnect").onclick = connect;
 }
 $("#guide").onclick = guide;
 
@@ -98,7 +158,7 @@ if (demo) {
   $("#tour a").onclick = () => {
     $("#period").value = "";
   };
-  $("#connect").onclick = guide;
+  $("#connect").onclick = connect;
   $("#failures").onclick = () => {
     $("#period").value = "";
     $("#status").value = "error";

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from tracemeter import __version__
 from tracemeter.cli import build_parser
 from tracemeter.storage.sqlite_store import SqliteStore
 
@@ -20,9 +21,10 @@ def test_offline_diagnostics(tmp_path, monkeypatch, capsys):
     path = tmp_path / "new" / "data.db"
     data = check(path, capsys)
     assert not path.parent.exists()
+    assert __version__ in data["TraceMeter"]["message"]
     assert data["Python"]["status"] == "ok"
     assert "pip install openai" in data["SDKs"]["fix"]
-    assert "tracemeter[server]" in data["Dashboard"]["fix"]
+    assert f"tracemeter[server]=={__version__}" in data["Dashboard"]["fix"]
     assert data["Pricing"]["status"] == "ok"
     assert data["Database"]["status"] == "ok"
 

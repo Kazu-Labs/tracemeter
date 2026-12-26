@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from tracemeter.browser import dashboard_url, local_url, serve as serve_dashboard
+from tracemeter.installation import DASHBOARD_INSTALL
 from tracemeter.projects import add_database, database, list_projects, project_name, project_path
 from tracemeter.storage.sqlite_store import default_db_path
 
@@ -21,8 +22,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         from tracemeter.server.app import create_app
     except ImportError:
         print(
-            "The dashboard server requires extra dependencies.\n"
-            'Install them with: python -m pip install "tracemeter[server]"',
+            f"The dashboard server requires extra dependencies.\n{DASHBOARD_INSTALL}",
             file=sys.stderr,
         )
         return 1
@@ -115,8 +115,9 @@ def _cmd_demo(args: argparse.Namespace) -> int:
         except ImportError:
             if args.db or args.open:
                 print(
-                    'Install the dashboard with python -m pip install "tracemeter[server]" '
-                    "or use tracemeter demo --summary for terminal output.",
+                    "The dashboard requires extra dependencies. Run\n"
+                    f"  {DASHBOARD_INSTALL}\n"
+                    "For a terminal preview, run python -m tracemeter demo --summary.",
                     file=sys.stderr,
                 )
                 return 1
@@ -152,7 +153,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             _print_demo_summary(store)
             if not args.summary:
                 print("\nFor the interactive dashboard, run")
-                print('  python -m pip install "tracemeter[server]"')
+                print(f"  {DASHBOARD_INSTALL}")
                 print("  python -m tracemeter demo")
             return 0
 

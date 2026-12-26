@@ -17,10 +17,10 @@ Open `sample.html` in a browser. The report works offline. Run the check again w
 
 ## GitHub Actions example
 
-For unreleased versions, install from the checkout or local wheel in the first step. Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
+The example uses the GitHub preview. For reproducible checks, replace `refs/heads/main` in the archive URL with a tested commit SHA or install a pinned release with the same options. Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
 
 ```yaml
-- run: python -m pip install "tracemeter @ git+https://github.com/Kazu-Labs/tracemeter.git@main"
+- run: python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
 - name: Run evaluation
   run: tracemeter run --name evaluation evaluate.py
   env:

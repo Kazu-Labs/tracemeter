@@ -14,6 +14,8 @@ from contextlib import ExitStack, contextmanager, suppress
 from ipaddress import ip_address
 from urllib.parse import quote
 
+from tracemeter.installation import DASHBOARD_INSTALL
+
 
 def local_url(host, port):
     if host == "localhost":
@@ -68,9 +70,7 @@ def run_dashboard(path, project, port):
         import uvicorn
         from tracemeter.server.app import create_app
     except ImportError as exc:
-        raise DashboardError(
-            'Install the dashboard with python -m pip install "tracemeter[server]"'
-        ) from exc
+        raise DashboardError(f"Install the dashboard with {DASHBOARD_INSTALL}") from exc
 
     from tracemeter.storage.sqlite_store import SqliteStore
 

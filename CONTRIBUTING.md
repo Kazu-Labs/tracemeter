@@ -51,3 +51,9 @@ The demo check uses system Chromium if available and accepts a demo URL as its f
 The live check launches a separate offline workload on an available loopback port and tests pause, resume and completion. It uses a temporary database and accepts an absolute path to a Python interpreter with TraceMeter installed.
 
 Run `ruff check src tests scripts` for Python lint checks and `python -m pytest -q` for the full test suite. Run `uv build` to build the source distribution and wheel.
+
+## Check a release locally
+
+Use Python 3.12. Build both archives with `uv build` and run `python scripts/check_package.py dist/*.whl` with a single wheel in `dist/`. The check creates a temporary virtual environment and downloads the dashboard dependencies. It verifies the base install, version, dashboard setup, demo data, cost check and HTML report. The release workflow also checks the GitHub tag before publishing.
+
+Keep the GitHub archive install commands at the top of `README.md`. The Hatchling metadata hook in `scripts/package_readme.py` pins these to the release version and removes the `preview-only` section in the packaged description. The rest of the guide is shared.

@@ -12,6 +12,8 @@ from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 from pathlib import Path
 
+from tracemeter import __version__
+from tracemeter.installation import DASHBOARD_INSTALL, app_install
 from tracemeter.pricing import updates
 from tracemeter.pricing.engine import _prices_path
 from tracemeter.projects import database
@@ -73,6 +75,8 @@ def diagnose(args):
     def add(name, message, status="ok", fix=None):
         checks.append(dict(name=name, status=status, message=message, fix=fix))
 
+    source, _ = app_install()
+    add("TraceMeter", f"{__version__} · {source}")
     add("Python", f"{platform.python_version()} · {sys.executable}")
     clients = []
     for sdk in ("openai", "anthropic", "litellm"):
@@ -124,7 +128,7 @@ def diagnose(args):
             "Dashboard",
             "Dashboard dependencies missing.",
             "optional",
-            'python -m pip install "tracemeter[server]"',
+            DASHBOARD_INSTALL,
         )
     if args.json:
         print(json.dumps(checks))
