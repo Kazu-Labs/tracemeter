@@ -29,7 +29,7 @@ def add_command(subparsers):
         "--open", action="store_true", help="Watch this run in the local dashboard until Ctrl+C"
     )
     parser.add_argument(
-        "--port", type=int, default=8765, help="Dashboard port with --open (0 selects a free port)"
+        "--port", type=int, help="Dashboard port with --open (default 8765 or a free port)"
     )
     parser.set_defaults(host="127.0.0.1")
     parser.add_argument(
@@ -137,13 +137,15 @@ def _run(args):
         print(f"Python script not found: {argv[0]}", file=sys.stderr)
         return 2
     path = database(args).resolve()
-    if args.open or args.db or args.project:
-        os.environ["TRACEMETER_DB_PATH"] = str(path)
     if not args.open:
+        if args.db or args.project:
+            os.environ["TRACEMETER_DB_PATH"] = str(path)
         return _execute(args, argv)
     args.name = args.name or (argv[0] if args.module else Path(argv[0]).stem)
     try:
-        with run_dashboard(path, args.project, args.port) as focus:
+        with run_dashboard(path, args.project, args.port, switch_projects=not args.db) as focus:
+            # Capture the workspace's default database before redirecting this script.
+            os.environ["TRACEMETER_DB_PATH"] = str(path)
             return _execute(args, argv, focus)
     except DashboardError as exc:
         print(exc, file=sys.stderr)

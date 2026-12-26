@@ -18,6 +18,12 @@
     data-budget-scope="BUDGET_SCOPE"
     data-custom-db="CUSTOM_DB"
     data-project="PROJECT_NAME"
+    data-version="APP_VERSION"
+    data-instance="DASHBOARD_INSTANCE"
+    data-workspace="WORKSPACE_MODE"
+    data-managed="MANAGED_MODE"
+    data-source="INSTALL_SOURCE"
+    data-install="INSTALL_COMMAND"
   >
     <header>
       <div class="wrap">
@@ -37,6 +43,15 @@
         </nav>
         <div class="tools">
           <span class="source">Local DB</span>
+          <button
+            id="spaces"
+            class="plain"
+            hidden
+            aria-label="Projects and data"
+            title="Projects and data"
+          >
+            <i data-icon="layers"></i>
+          </button>
           <button
             id="guide"
             class="plain"
@@ -194,6 +209,7 @@
           </div>
         </div>
         <section id="metrics" aria-label="Summary"></section>
+        <small id="costCoverage" hidden></small>
         <div id="charts">
           <section class="card">
             <div class="heading">

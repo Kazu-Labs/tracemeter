@@ -113,7 +113,7 @@ def test_demo_without_dashboard_dependencies(tmp_path, monkeypatch, capsys):
     args = build_parser().parse_args(["demo"])
     assert args.func(args) == 0
     out = capsys.readouterr().out
-    assert "71 sample runs" in out and "tracemeter[server]" in out
+    assert "71 sample runs" in out and "pip install" in out
     args.db = str(tmp_path / "demo.db")
     assert args.func(args) == 1
     assert not list(tmp_path.iterdir())
@@ -128,7 +128,7 @@ def test_python_module_entrypoint():
         return subprocess.check_output([sys.executable, "-m", "tracemeter", *args], text=True)
 
     assert invoke("--version").strip() == f"tracemeter {__version__}"
-    assert "tracemeter demo" in invoke()
+    assert "tracemeter demo" in invoke("--help")
 
 
 def test_serve_focus_links(tmp_path, monkeypatch, capsys):

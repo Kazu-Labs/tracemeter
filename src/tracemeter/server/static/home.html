@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Get started · TraceMeter</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/dashboard.css" />
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("theme") || "system";
+      } catch {}
+    </script>
+  </head>
+  <body class="welcome">
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/"
+          ><img
+            width="31"
+            height="31"
+            src="/static/mark.svg"
+            alt=""
+          />TraceMeter</a
+        >
+        <div class="tools">
+          <button id="theme" class="plain" aria-label="Change theme"></button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <h1>See what your app costs.</h1>
+      <p>Inspect model calls, spot slow steps and compare changes.</p>
+      <div class="card choices">
+        <a href="/space/sample/#overview"
+          ><i data-icon="chart"></i
+          ><span
+            >Explore sample data<small
+              >Try 71 simulated runs. No API key needed.</small
+            ></span
+          ><i data-icon="right"></i
+        ></a>
+        <a href="/space/sample/#connect"
+          ><i data-icon="trace"></i
+          ><span
+            >Trace my application<small
+              >Get a command for your Python script.</small
+            ></span
+          ><i data-icon="right"></i
+        ></a>
+        <a id="resume" href="/space/local/"
+          ><i data-icon="clock"></i
+          ><span
+            >Open previous runs<small
+              >Browse local traces and switch projects.</small
+            ></span
+          ><i data-icon="right"></i
+        ></a>
+      </div>
+      <small>Traces stay on this computer. No account required.</small>
+    </main>
+    <script type="module">
+      import { $ } from "/static/ui.js";
+      try {
+        const last = localStorage.getItem("tracemeter.last");
+        if (last && last.startsWith("p-")) {
+          const names = await (await fetch("/projects")).json();
+          if (names.includes(last.slice(2))) {
+            $("#resume").href = "/space/" + last + "/";
+            $("#resume small").textContent = "Continue in " + last.slice(2);
+          }
+        }
+      } catch {}
+    </script>
+  </body>
+</html>

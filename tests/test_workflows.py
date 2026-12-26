@@ -55,6 +55,7 @@ def test_project_isolation_and_summary(tmp_path):
     assert result.stdout == "app output\n"
     assert "1 model call" in result.stderr and "1,100 tokens" in result.stderr
     assert "$0.0035" in result.stderr and "gpt-4o-mini" in result.stderr
+    assert "$35" in result.stderr and "10,000 similar runs" in result.stderr
     assert "tracemeter serve --open --project support" in result.stderr
     assert "do not display" not in result.stderr
     assert not cli(tmp_path, "run", "--project", "test", "example.py").stderr
@@ -84,6 +85,7 @@ def test_summary_after_failure(tmp_path):
     result = cli(tmp_path, "run", "--summary", "fail.py", code=23)
     assert "1 unpriced" in result.stderr and "script failed" in result.stderr
     assert "Estimated savings" not in result.stderr
+    assert "10,000 similar runs" not in result.stderr
 
 
 def test_no_calls_or_database(tmp_path):

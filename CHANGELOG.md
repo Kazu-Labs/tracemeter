@@ -2,7 +2,22 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.10.0] - Unreleased
+
+- Open TraceMeter with `tracemeter`. Explore sample data, trace a script or return to a project. The launcher and `run --open` find an available port automatically.
+- Review estimated spend at 10,000 similar runs, cheaper model candidates and findings linked to individual steps or comparisons.
+- Save one baseline per task and database. Compare cost, latency, tokens and calls. Download a PNG or HTML card with measurements only.
+- Switch projects, resume your last view and remove local runs with confirmation.
+- FastAPI and Uvicorn are now standard dependencies. The `server` extra remains compatible.
+
 ## [0.9.0] - Unreleased
+
+- Move from the demo to a live trace without stopping the demo. **Trace your app** prepares install and launch commands for your Python file and client.
+- Check the installed version and source with `tracemeter doctor`. The GitHub quickstart works without Git, and the PyPI description now installs the exact release it documents.
+
+- Distinguish missing cost data, unpriced calls and explicit zero prices. Cost checks now fail on runs without prices by default. Use `--require-model-calls` to check capture independently.
+- Try an isolated priced example in the dashboard. Open a recorded trace to inspect the most expensive step or diagnose missing usage and rates.
+- Choose one task for projections, model simulation and group comparisons. Estimates show how many runs contributed.
 
 - Reopen a recorded run with `serve --open --last`, `--last-error` or `--trace ID`. A failed `run --open` prints a command for the exact trace and preserves the exit code.
 - Jump to the failed step and compare with the previous successful run of the same task. On small screens the comparison fits each step on its own row.

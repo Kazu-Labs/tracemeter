@@ -18,7 +18,9 @@ from __future__ import annotations
 import random
 import time
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from tracemeter import semconv
@@ -74,6 +76,32 @@ def _span(
     span = Span(**kwargs)
     span.set_attributes(attributes)
     return _finish(span)
+
+
+def priced_example() -> dict:
+    """A fixed illustration. Never consult user pricing or write to their database."""
+    start = time.time() - 1
+    trace_id = "sample"
+    root = _span(trace_id, None, "reply_to_customer", start, 1, {})
+    prepare = _span(trace_id, root.span_id, "prepare", start + 0.01, 0.14, {})
+    call = _span(
+        trace_id,
+        root.span_id,
+        "write_reply",
+        start + 0.15,
+        0.84,
+        {
+            semconv.GEN_AI_REQUEST_MODEL: "gpt-4o",
+            semconv.GEN_AI_OPERATION_NAME: "chat",
+            semconv.GEN_AI_USAGE_INPUT_TOKENS: 1000,
+            semconv.GEN_AI_USAGE_OUTPUT_TOKENS: 200,
+            semconv.TRACEMETER_COST_USD: 0.0045,
+        },
+    )
+    with closing(SqliteStore(Path(":memory:"))) as sample:
+        for step in (root, prepare, call):
+            sample.write_span(step)
+        return sample.trace_detail(trace_id)
 
 
 def _llm_attrs(

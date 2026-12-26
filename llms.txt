@@ -4,20 +4,22 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 
 ## Quickstart
 
-Use Python 3.9+ in a virtual environment. For the v0.9.0 preview with synthetic data, run these commands at the repository root. No API keys are needed.
+Use Python 3.9+ in a virtual environment. Run the GitHub preview from any directory. From a checkout, install `.` instead. No API keys are needed.
 
 ```sh
-python -m pip install ".[server]"
-python -m tracemeter demo --open
+python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+python -m tracemeter
 ```
 
-Choose **Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
+Check `python -m tracemeter --version` first if using PyPI. The launcher requires 0.10.0 or later. Older releases can use `tracemeter[server]` and `tracemeter demo`. Live timelines, task projections and capture checks require 0.9.0 or later.
 
-Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http://127.0.0.1:8765. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
+Choose **Explore sample data → Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
+
+Use **Projects and data → Local DB** to inspect real traces. To start the dashboard directly, run `tracemeter serve` and open the printed URL. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
 
 ## Trace a Python script without edits
 
-Use `tracemeter doctor` to check Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, copy the printed command to reopen the exact trace or use `tracemeter serve --open --last-error` with the same project or database. Use `--last` for the newest trace or `--trace ID` to select a specific run. To investigate a failure, select Inspect step or Compare with last success. Use `--port 0` to select a free port.
+Use `tracemeter doctor` to check your TraceMeter version, Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, copy the printed command to reopen the exact trace or use `tracemeter serve --open --last-error` with the same project or database. Use `--last` for the newest trace or `--trace ID` to select a specific run. To investigate a failure, select Inspect step or Compare with last success. Use `--port 0` to select a free port.
 
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 
@@ -27,7 +29,7 @@ Run `tracemeter run --project support --summary app.py` to keep a named database
 
 ## CI checks and offline reports
 
-`tracemeter check --db run.db --max-cost 1 --max-errors 0 --json` exits 0 for pass, 1 for failed limits and 2 for missing traces or invalid input. Use `--baseline previous.db --max-cost-increase-pct 10` to check average cost per run. `tracemeter report --db run.db -o summary.html` saves an offline aggregate report with pipeline names hidden. [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md).
+`tracemeter check --db run.db --max-cost 1 --max-errors 0 --json` exits 0 for pass, 1 for failed limits and 2 for missing traces or invalid input. Cost checks fail on runs without recorded prices by default. Add `--require-model-calls` to require a detected model call in every run. Use `--baseline previous.db --max-cost-increase-pct 10` to check average cost per run. `tracemeter report --db run.db -o summary.html` saves an offline aggregate report with pipeline names hidden. [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md).
 
 ## Pricing
 
@@ -35,7 +37,7 @@ TraceMeter uses bundled rates offline by default. With user consent, `tracemeter
 
 ## Provider example
 
-Install `python -m pip install "tracemeter[server,openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Responses (`client.responses.create`), Chat Completions and embeddings. Consume streamed Responses through the final usage event.
+Install `python -m pip install "tracemeter[openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Responses (`client.responses.create`), Chat Completions and embeddings. Consume streamed Responses through the final usage event.
 
 ```python
 from openai import OpenAI
@@ -49,7 +51,7 @@ with tracemeter.span("my_pipeline"):
 
 ## Dashboard
 
-Live updates check for changes every two seconds and can be paused. Press / to search Traces, then filter by model, status, error text, duration or cost. Cost ranges require full pricing. Saved traces stay in the browser for the same database and origin. Copied trace links require the same local server address and database. Insights shows cost per task and projected spend at a chosen run count using fully priced traces grouped by root name.
+From the launcher, open sample data, get an app command or resume a previous project. For one run, inspect the 10,000-run monthly estimate, set a baseline for the task, compare with another run or download a measurements-only PNG or HTML card. Raw exports can include sensitive text. Use Projects and data to switch databases. Live updates check for changes every two seconds and can be paused. Press / to search Traces, then filter by model, status, error text, duration or cost. Cost ranges require full pricing. Saved traces stay in the browser for the same database and origin. Copied trace links require the same local server address and database. Insights shows cost per task and projected spend at a chosen run count using fully priced traces grouped by root name.
 
 Use Insights to find cost drivers, latency changes and failed runs, compare model groups or pipelines, and simulate a model switch at current rates with recorded token counts. Daily or monthly budgets show alerts in the open dashboard at 80% and 100% of known USD spend. Limits are local to this browser and database and never interrupt calls.
 
@@ -61,7 +63,7 @@ Use Insights to find cost drivers, latency changes and failed runs, compare mode
 - `tracemeter.integrations.langchain_wrap.TraceMeterCallbackHandler()` — LangChain callback handler; pass it via `callbacks=[...]` to any LangChain chat model (works across providers, not just OpenAI/Anthropic)
 - `tracemeter.integrations.llamaindex_wrap.TraceMeterCallbackHandler()` — LlamaIndex callback handler (Python 3.10+); register via `Settings.callback_manager.add_handler(...)` or a `CallbackManager([...])` passed to a query engine/LLM
 - `tracemeter.compute_cost(model, input_tokens=, output_tokens=, system=)` — cost lookup against the pricing table; returns `None` (not a guess) for unlisted models
-- CLI: `tracemeter demo` (serves synthetic data in memory, no API keys needed. Use --db with a new filename to persist it), `tracemeter serve [--host] [--port] [--db]` (dashboard), `tracemeter mcp [--db]` (MCP server over stdio), `tracemeter where` (prints the trace DB path)
+- CLI: `tracemeter` (launcher), `tracemeter start --no-open` (print URL), `tracemeter demo` (serves synthetic data in memory, no API keys needed. Use --db with a new filename to persist it), `tracemeter serve [--host] [--port] [--db]` (dashboard), `tracemeter mcp [--db]` (MCP server over stdio), `tracemeter where` (prints the trace DB path)
 - `GET /api/insights` summarizes matching traces. `GET /api/budget?period=monthly` (or `daily`) returns known spend and the unpriced count for the current UTC period across the database.
 - HTTP: `POST /v1/traces` on a running `tracemeter serve` instance accepts standard OTLP export requests (protobuf or JSON)
 - MCP tools (via `tracemeter mcp`): `list_traces`, `get_trace`, `cost_summary`, `compare_two_traces`, `lookup_model_price` -- lets an MCP-aware agent query cost/latency data directly. Config: `{"mcpServers": {"tracemeter": {"command": "tracemeter", "args": ["mcp"]}}}`

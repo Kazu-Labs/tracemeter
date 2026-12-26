@@ -47,3 +47,13 @@ OPERATION_CHAT = "chat"
 OPERATION_RESPONSES = "responses"
 OPERATION_TEXT_COMPLETION = "text_completion"
 OPERATION_EMBEDDINGS = "embeddings"
+
+# Some providers supply only the operation when a request fails.
+MODEL_OPERATIONS = (
+    OPERATION_CHAT,
+    OPERATION_RESPONSES,
+    OPERATION_TEXT_COMPLETION,
+    OPERATION_EMBEDDINGS,
+    "generate_content",
+    "embedding",
+)

@@ -4,7 +4,7 @@
 
 ## Run without code changes
 
-From the v0.9.0 checkout, run `python -m pip install ".[server]"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+Follow the [pip quickstart](../README.md#tracemeter) in the same environment as your Python application. From a checkout, use `python -m pip install .`. Check your version with `python -m tracemeter --version`. The live dashboard commands below require 0.9.0 or later. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
 
 | Existing command | With tracing |
 | --- | --- |
@@ -13,7 +13,7 @@ From the v0.9.0 checkout, run `python -m pip install ".[server]"` in the same en
 | `python batch.py` | `tracemeter run --db batch.db --name batch -- python batch.py` |
 | `python router.py` using LiteLLM | `tracemeter run --provider litellm router.py` |
 
-- **Live dashboard.** `--open` starts a loopback server before running the program, adds a root named after the script or module unless you specify `--name`, and prints a local link. Use `--port 0` if port 8765 is busy. After success the server stays up until Ctrl+C. A failing command exits immediately with its original status. Copy the printed command to reopen the exact failed trace, or use `tracemeter serve --open --last-error` with the same project or database.
+- **Live dashboard.** `--open` starts a loopback server before running the program, adds a root named after the script or module unless you specify `--name`, and prints a local link. From 0.10.0, the launcher automatically selects a free port if 8765 is busy. Use `--port 0` to request a free port explicitly. After success the server stays up until Ctrl+C. A failing command exits immediately with its original status. Copy the printed command to reopen the exact failed trace, or use `tracemeter serve --open --last-error` with the same project or database.
 - **What gets traced.** The default wraps new OpenAI and Anthropic clients when the SDK is imported. It covers Chat Completions, Responses, embeddings and Anthropic Messages through their supported `create` methods. Async and streaming calls use the same wrappers as manual instrumentation. Use `--provider openai` or `--provider anthropic` to narrow collection.
 - **LiteLLM.** Select `--provider litellm` to trace `completion` and `acompletion` at the router. This disables automatic wrapping of the underlying SDK clients to avoid double counting.
 - **Grouping.** By default, each standalone model call appears as a separate trace. Use `--name` for a finite job to group calls under one timed root. That root includes startup and other Python work. Existing explicit spans keep their nesting.
@@ -24,7 +24,7 @@ From the v0.9.0 checkout, run `python -m pip install ".[server]"` in the same en
 
 ## Anthropic
 
-Install `python -m pip install "tracemeter[server,anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
+Install `python -m pip install "tracemeter[anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
 
 ```python
 from anthropic import Anthropic
@@ -44,7 +44,7 @@ The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
 
 ## OpenAI streaming
 
-Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.8.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
+After the [quickstart](../README.md#tracemeter), install `python -m pip install "openai>=1.66.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
 
 ### Responses
 
@@ -91,7 +91,7 @@ asyncio.run(main())
 
 ## LiteLLM
 
-Install `python -m pip install "tracemeter[server]" litellm`. Call the helper once before using `litellm.completion` or `litellm.acompletion`. This example uses `OPENAI_API_KEY`.
+Install `python -m pip install "tracemeter" litellm`. Call the helper once before using `litellm.completion` or `litellm.acompletion`. This example uses `OPENAI_API_KEY`.
 
 ```python
 import litellm
@@ -103,7 +103,7 @@ litellm.completion(model="gpt-4o-mini", messages=[{"role": "user", "content": "H
 
 ## LangChain
 
-Install `python -m pip install "tracemeter[langchain,server]" langchain-openai`. This example uses `OPENAI_API_KEY`. For another provider, attach the handler to its chat model.
+Install `python -m pip install "tracemeter[langchain]" langchain-openai`. This example uses `OPENAI_API_KEY`. For another provider, attach the handler to its chat model.
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -115,7 +115,7 @@ llm.invoke("Hello")
 
 ## LlamaIndex
 
-Install `python -m pip install "tracemeter[llamaindex,server]"` on Python 3.10+. Register the handler before constructing your existing LLM or embedding pipeline, then run that pipeline.
+Install `python -m pip install "tracemeter[llamaindex]"` on Python 3.10+. Register the handler before constructing your existing LLM or embedding pipeline, then run that pipeline.
 
 ```python
 from llama_index.core import Settings
@@ -126,7 +126,7 @@ Settings.callback_manager.add_handler(TraceMeterCallbackHandler())
 
 ## OpenTelemetry
 
-Install `python -m pip install "tracemeter[server,otlp]"` and run `tracemeter serve`. For an app with a configured OTLP/HTTP exporter, set the following environment variables before launching the app.
+Install `python -m pip install "tracemeter[otlp]"` and run `tracemeter serve`. For an app with a configured OTLP/HTTP exporter, set the following environment variables before launching the app.
 
 ```sh
 export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf

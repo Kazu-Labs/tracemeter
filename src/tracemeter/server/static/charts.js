@@ -1,7 +1,7 @@
 import { $, $$, esc, icon, count, money, ms } from "./ui.js";
 
 const metrics = [
-  ["total_cost_usd", "Total cost", "dollar", money, "#e37249"],
+  ["total_cost_usd", "Known cost", "dollar", money, "#e37249"],
   ["trace_count", "Traces", "layers", count, "#8273db"],
   ["avg_trace_latency_ms", "Avg. latency", "clock", ms, "#23a188"],
   ["error_trace_count", "Errors", "error", count, "#e26370"],
@@ -55,14 +55,25 @@ function spark(field, color) {
   return `<svg class="spark" viewBox="-3 -3 100 38" aria-hidden="true">${line(coordinates(field, 94, 32, max), 32, field, color)}</svg>`;
 }
 export function summary(stats) {
-  days = series(stats.daily);
+  days = series(
+    stats.daily.map((d) =>
+      d.priced_steps ? d : { ...d, total_cost_usd: null },
+    ),
+  );
+  const missing = stats.unmeasured_runs;
+  $("#costCoverage").textContent = missing
+    ? `${count(missing)} of ${count(stats.trace_count)} ${stats.trace_count === 1 ? "run" : "runs"} ${missing === 1 ? "has" : "have"} no cost data. Open a run to check what was recorded.`
+    : "";
+
   const cost = stats.total_cost_usd;
   const headline =
-    stats.unknown_cost_span_count && !cost
-      ? "Unpriced"
-      : cost >= 0.01
-        ? "$" + cost.toFixed(2)
-        : money(cost);
+    !stats.priced_steps && !stats.unknown_cost_span_count
+      ? "—"
+      : !stats.priced_steps
+        ? "Unpriced"
+        : cost >= 0.01
+          ? "$" + cost.toFixed(2)
+          : money(cost);
   const notes = [
     stats.unknown_cost_span_count
       ? `<span class="warn">+ ${count(stats.unknown_cost_span_count)} unpriced</span>`
@@ -83,7 +94,7 @@ export function summary(stats) {
       ([field, title, symbol, format, color], i) => `
  <article class="card"><div>${icon(symbol)}${title}<button class="hint plain" aria-label="About ${title}" aria-describedby="metric-${i}">?</button><span role="tooltip" id="metric-${i}">${help[i]}</span></div>
  <strong>${field === "total_cost_usd" ? headline : format(stats[field])}</strong>
- <small>${notes[i]}</small>${days.length ? spark(field, color) : ""}</article>`,
+ <small>${notes[i]}</small>${days.length > 1 ? spark(field, color) : ""}</article>`,
     )
     .join("");
 }
@@ -104,8 +115,14 @@ function plot() {
       ? Math.max(1, Math.ceil(peak / 4))
       : Math.ceil(peak / 4 / unit) * unit || 0.01;
   const points = coordinates(key, w, h, 4 * step);
-  if (!points.length) {
-    box.textContent = "No completed traces.";
+  if (
+    !points.length ||
+    (key === "total_cost_usd" && !days.some((d) => d.priced_steps))
+  ) {
+    box.textContent =
+      key === "total_cost_usd"
+        ? "No prices recorded. Select Traces or Latency to see activity."
+        : "No completed traces.";
     return;
   }
   const label = (time) =>
@@ -205,6 +222,10 @@ export function charts(models, select) {
     items[5] = {
       key: "Other models",
       cost_usd: models.slice(5).reduce((s, m) => s + m.cost_usd, 0),
+      unknown_cost_count: models
+        .slice(5)
+        .reduce((s, m) => s + m.unknown_cost_count, 0),
+      priced_steps: models.slice(5).reduce((s, m) => s + m.priced_steps, 0),
       other: true,
     };
   let offset = 0;
@@ -217,7 +238,7 @@ export function charts(models, select) {
     })
     .join("");
   box.innerHTML = `<div class="ring"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="75" stroke="var(--subtle)"/>${arcs}</svg><div><strong>${models.length}</strong>Model${models.length === 1 ? "" : "s"}</div></div>
- <div class="legend">${items.map((m, i) => `<button class="plain"><b style="background:${palette[i]}"></b><span>${esc(m.key)}</span>${m.unknown_cost_count && !m.cost_usd ? "Unpriced" : money(m.cost_usd) + (m.unknown_cost_count ? "+" : "")}</button>`).join("")}</div>`;
+ <div class="legend">${items.map((m, i) => `<button class="plain"><b style="background:${palette[i]}"></b><span>${esc(m.key)}</span>${m.unknown_cost_count && !m.priced_steps ? "Unpriced" : money(m.cost_usd) + (m.unknown_cost_count ? "+" : "")}</button>`).join("")}</div>`;
   $$(".legend button").forEach((b, i) => {
     const m = items[i];
     b.title = m.other ? "See all models" : "Show traces using " + m.key;

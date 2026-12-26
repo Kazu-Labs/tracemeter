@@ -42,8 +42,7 @@ def add_database(parser):
     group.add_argument("--project", type=project_name, help="Named local project, e.g. support-bot")
 
 
-def list_projects(args):
-    rows = []
+def project_files():
     for path in sorted(directory().glob("*.db")):
         if not path.is_file() or path.is_symlink():
             continue
@@ -51,10 +50,20 @@ def list_projects(args):
             project_name(path.stem)
         except argparse.ArgumentTypeError:
             continue
+        yield path
+
+
+def list_projects(args):
+    rows = []
+    for path in project_files():
         try:
             with closing(SqliteStore(path, read_only=True)) as store:
                 stats = store.stats()
             spend = f"${stats['total_cost_usd']:.6f}"
+            if not stats["priced_steps"]:
+                spend = "—"
+            if stats["unmeasured_runs"]:
+                spend += f" ({stats['unmeasured_runs']} without cost data)"
             if stats["unknown_cost_span_count"]:
                 spend += " + unpriced"
             rows.append((path.stem, stats["trace_count"], stats["error_trace_count"], spend))

@@ -35,11 +35,8 @@ export async function watch(id, running, signal) {
   const box = $("#watch");
   const active = running?.id === id;
   // An active root is committed only when the script exits.
-  const spans = await get(
-    "export",
-    { ids: JSON.stringify([id]), format: "json" },
-    signal,
-  );
+  const data = await get("watch", { trace_id: id }, signal);
+  const { spans } = data;
   if (signal.aborted) return;
   const root = spans.find((s) => !s.parent_span_id);
   const name = active
@@ -49,9 +46,8 @@ export async function watch(id, running, signal) {
   const status = active ? "Running" : failed ? "Error" : "Complete";
   box.innerHTML = `<div class="heading"><h2>${esc(name)} ${active || spans.length ? `<span class="badge ${failed ? "bad" : ""}">${status}</span>` : ""}</h2>
   <a href="#traces">All traces ${icon("right")}</a></div>
-  <div class="watched">${spans.length ? waterfall({ trace_id: id, spans }) : `<p>${active ? "Waiting for the first step to finish. Each step appears here when it completes." : "This trace isn’t in the current database. Open the link with the original project and port."}</p>`}</div>`;
-  if (spans.length)
-    wireTrace(box.querySelector(".watched"), { trace_id: id, spans }, signal);
+  <div class="watched">${spans.length ? waterfall(data, active) : `<p>${active ? "Waiting for the first step to finish. Each step appears here when it completes." : "This trace isn’t in the current database. Open the link with the original project and port."}</p>`}</div>`;
+  if (spans.length) wireTrace(box.querySelector(".watched"), data, signal);
   $("#message").hidden = true;
   box.hidden = false;
 }

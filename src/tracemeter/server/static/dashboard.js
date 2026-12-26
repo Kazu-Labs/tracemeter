@@ -11,7 +11,8 @@ import {
   get,
 } from "./ui.js";
 import { open, detail, compare } from "./details.js";
-import { firstRun } from "./onboarding.js";
+import { remember, restore } from "./spaces.js";
+import { firstRun, connect } from "./onboarding.js";
 import { summary, charts } from "./charts.js";
 
 import { renderInsights } from "./insights.js";
@@ -22,7 +23,6 @@ import { liveUpdates, watch } from "./live.js";
 
 let focused,
   revision,
-  instance,
   onlySaved = false;
 const pageSize = 25;
 const selected = new Map();
@@ -79,7 +79,8 @@ $("#clear").onclick = () => {
   $$(".choose input").forEach((c) => (c.checked = false));
   selection();
 };
-$("#compare").onclick = () => compare([...selected.values()]);
+$("#compare").onclick = () =>
+  compare([...selected.values()].sort((a, b) => a.start_time - b.start_time));
 
 function renderRuns(runs, total) {
   const explorer = view === "traces";
@@ -95,7 +96,7 @@ function renderRuns(runs, total) {
  <td><button class="plain trace">${icon("trace")}<span>${esc(r.name)}</span></button></td>
  <td><span class="badge ${r.error_count ? "bad" : ""}">${r.error_count ? "Error" : "Success"}</span></td>
  <td>${r.span_count}</td><td>${count(r.tokens)}</td><td>${ms(latency(r))}</td>
- <td>${r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
+ <td>${r.unmeasured ? "No cost data" : r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
  <td title="${new Date(r.start_time * 1000).toISOString()}">${date(r.start_time)}</td><td>${explorer ? '<button class="plain bookmark"></button>' : icon("next")}</td></tr>`,
     )
     .join("");
@@ -136,7 +137,7 @@ function renderCosts(rows) {
         (r) => `<tr>
  <td>${group === "model" ? `<button class="plain">${esc(r.key)}${icon("right")}</button>` : esc(r.key)}</td>
  <td>${count(r.call_count)}</td><td>${ms(r.avg_latency_ms)}</td><td>${count(r.unknown_cost_count)}</td>
- <td>${r.call_count === r.unknown_cost_count ? "—" : money(r.cost_usd)}</td></tr>`,
+ <td>${!r.priced_steps ? "—" : money(r.cost_usd)}</td></tr>`,
       )
       .join("") ||
     '<tr><td colspan="5">No model calls. Try grouping by step.</td></tr>';
@@ -175,11 +176,10 @@ async function refresh(automatic = false) {
   try {
     const state = await get("changes", {}, signal);
     if (signal.aborted) return;
-    if (instance && instance !== state.instance) {
+    if (document.body.dataset.instance !== state.instance) {
       location.reload();
       return;
     }
-    instance = state.instance;
     $("#connection").hidden = true;
     const stamp = JSON.stringify(state);
     if (automatic && stamp === revision) return;
@@ -257,6 +257,7 @@ async function refresh(automatic = false) {
     $("#charts").hidden = !overview;
     $("#runs").hidden = !overview && !explorer;
     $("#metrics").hidden = insights;
+    $("#costCoverage").hidden = insights || !stats.unmeasured_runs;
     $("#insights").hidden = !insights;
     $("#breakdown").hidden = view !== "costs";
     if (insights)
@@ -275,8 +276,8 @@ async function refresh(automatic = false) {
         "Export",
         `<h3>Share a report</h3>
         <p>Save an offline summary of the selected runs. Pipeline names and raw traces stay private.</p>
-        <a class="primary" download="tracemeter.html" href="/api/export?${new URLSearchParams({ ...params, format: "html" })}">${icon("download")} HTML report</a>
-        <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
+        <a class="primary" download="tracemeter.html" href="api/export?${new URLSearchParams({ ...params, format: "html" })}">${icon("download")} HTML report</a>
+        <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
       );
   } catch (e) {
     if (signal.aborted) return;
@@ -322,6 +323,7 @@ function navigate() {
   $("#start").hidden = true;
   if ($("dialog").open) $("dialog").close();
   view = link.hash.slice(1);
+  if (!focused) remember(view);
   document.body.dataset.view = view;
   $$("nav a").forEach((a) =>
     a.setAttribute("aria-current", a === link ? "page" : "false"),
@@ -405,4 +407,9 @@ $$("#period,#group,#filters select,#custom input").forEach(
 );
 liveUpdates(() => refresh(true));
 window.onhashchange = navigate;
+restore();
+const onboarding =
+  location.hash === "#connect" && document.body.dataset.budgetScope === "demo";
+if (onboarding) history.replaceState(null, "", "#overview");
 navigate();
+if (onboarding) connect();

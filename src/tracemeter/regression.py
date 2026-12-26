@@ -10,7 +10,7 @@ def comparison(before, after):
         totals = data["totals"]
         complete = totals["completed"] == totals["runs"]
         return {
-            "avg_cost_usd": None if data["unknown"] else totals["cost_usd"] / totals["runs"],
+            "avg_cost_usd": None if totals["priced"] != totals["runs"] else totals["avg_cost"],
             "median_ms": totals["median_ms"] if complete else None,
             "p95_ms": totals["p95_ms"] if complete else None,
             "error_rate_pct": 100 * totals["errors"] / totals["runs"],
@@ -63,6 +63,6 @@ def print_comparison(report):
         b = "—" if new is None else fmt(new)
         print(f"{label:<16} {a:>14} {b:>14} {text:>12}")
     if any(r["current"] is None or r["baseline"] is None for r in report["metrics"].values()):
-        print("Missing prices or incomplete timings prevent a full comparison.")
+        print("Missing cost measurements or incomplete timings prevent a full comparison.")
     if min(report["baseline_runs"], report["current_runs"]) < 5:
         print("Small sample. Compare similar workloads before drawing conclusions.")

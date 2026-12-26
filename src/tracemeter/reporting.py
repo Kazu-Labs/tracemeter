@@ -42,6 +42,11 @@ def add_commands(subparsers):
         help="Check spend, latency, token and error limits in CI",
         epilog="Exit 0 for pass, 1 for failed checks, 2 for invalid input or missing traces.",
     )
+    check.add_argument(
+        "--require-model-calls",
+        action="store_true",
+        help="Require at least one recorded model call per run",
+    )
     check.add_argument("--max-cost", type=_limit, metavar="USD", help="Total spend")
     check.add_argument("--max-avg-cost", type=_limit, metavar="USD", help="Mean cost per run")
     check.add_argument("--max-p95-ms", type=_limit, metavar="MS", help="95th percentile latency")
@@ -137,8 +142,15 @@ def _check(data, args):
                 )
             )
 
-    average = metrics["cost_usd"] / metrics["runs"]
-    limit("cost_usd", metrics["cost_usd"], args.max_cost)
+    def average_cost(batch):
+        if not args.allow_unpriced and batch["priced"] < batch["measured"]:
+            return None
+        # Partial-spend mode uses only runs with at least one recorded price.
+        observed = batch["measured"]
+        return batch["cost_usd"] / observed if observed else None
+
+    average = average_cost(metrics)
+    limit("cost_usd", metrics["cost_usd"] if metrics["measured"] else None, args.max_cost)
     limit("avg_cost_usd", average, args.max_avg_cost)
 
     def relative_limit(name, old, new, pct):
@@ -150,12 +162,18 @@ def _check(data, args):
 
     if args.max_cost_increase_pct is not None:
         previous = baseline["totals"]
-        reference = previous["cost_usd"] / previous["runs"]
+        reference = average_cost(previous)
         relative_limit("relative_avg_cost_usd", reference, average, args.max_cost_increase_pct)
         if not args.allow_unpriced:
             limit("baseline_unpriced_spans", baseline["unknown"], 0)
+            limit("baseline_unmeasured_runs", previous["unmeasured"], 0)
     if checks and not args.allow_unpriced:
         limit("unpriced_spans", data["unknown"], 0)
+        limit("unmeasured_runs", metrics["unmeasured"], 0)
+    if args.require_model_calls:
+        limit("runs_without_model_calls", metrics["no_calls"], 0)
+        if baseline:
+            limit("baseline_runs_without_model_calls", baseline["totals"]["no_calls"], 0)
     if args.max_p95_ms is not None or args.max_p95_increase_pct is not None:
         limit("incomplete_runs", metrics["runs"] - metrics["completed"], 0)
         limit("p95_ms", metrics["p95_ms"], args.max_p95_ms)
@@ -181,6 +199,9 @@ def _check(data, args):
                     passed=passed,
                     runs=metrics["runs"],
                     unpriced_spans=data["unknown"],
+                    unmeasured_runs=metrics["unmeasured"],
+                    runs_without_model_calls=metrics["no_calls"],
+                    priced_runs=metrics["priced"],
                     checks=checks,
                     **({"comparison": changes} if changes else {}),
                 ),
@@ -189,10 +210,22 @@ def _check(data, args):
         )
     else:
         noun = "run" if metrics["runs"] == 1 else "runs"
-        print(
-            f"{metrics['runs']} {noun} · ${metrics['cost_usd']:.8f} known spend · "
-            f"{data['unknown']} unpriced spans"
+        spend = (
+            f"${metrics['cost_usd']:.8f} known spend"
+            if metrics["measured"]
+            else "No recorded prices"
         )
+        print(f"{metrics['runs']} {noun} · {spend} · {data['unknown']} unpriced spans")
+        if metrics["unmeasured"]:
+            missing = metrics["unmeasured"]
+            print(
+                f"{missing} {'run' if missing == 1 else 'runs'} had no recorded model call or cost. "
+                "Check client instrumentation with tracemeter doctor."
+            )
+        if metrics["missing_usage"]:
+            print("Missing token usage. Request usage and finish reading any streams.")
+        if metrics["missing_price"]:
+            print("Missing cost. Check the model ID and tracemeter prices status.")
         if changes:
             print_comparison(changes)
         for c in checks:

@@ -14,6 +14,8 @@ import threading
 from pathlib import Path
 from typing import Any, Optional
 
+from tracemeter.semconv import MODEL_OPERATIONS
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS spans (
     span_id TEXT PRIMARY KEY,
@@ -26,11 +28,30 @@ CREATE TABLE IF NOT EXISTS spans (
     error_message TEXT,
     attributes TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS tracemeter_baselines (
+    task TEXT PRIMARY KEY, trace_id TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_spans_trace_id ON spans(trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_parent ON spans(parent_span_id);
 CREATE INDEX IF NOT EXISTS idx_spans_start_time ON spans(start_time);
 CREATE INDEX IF NOT EXISTS idx_spans_name ON spans(name);
 """
+
+
+# A timing span carries no evidence of model spend. Preserve an explicit
+# zero (e.g. a cache hit) and apply the same rules to imported spans.
+_MODEL = """COALESCE(NULLIF(json_extract(attributes, '$."gen_ai.request.model"'), ''),
+                     NULLIF(json_extract(attributes, '$."gen_ai.response.model"'), ''))"""
+_CALL = f"""({_MODEL} IS NOT NULL OR
+    json_extract(attributes, '$."gen_ai.usage.input_tokens"') IS NOT NULL OR
+    json_extract(attributes, '$."gen_ai.usage.output_tokens"') IS NOT NULL OR
+    COALESCE(json_extract(attributes, '$."gen_ai.operation.name"'), '') IN {MODEL_OPERATIONS})"""
+_RAW_COST = """json_extract(attributes, '$."tracemeter.cost.usd"')"""
+_UNKNOWN_FLAG = """COALESCE(json_extract(attributes, '$."tracemeter.cost.unknown"'), 0)"""
+_COST = f"""CASE WHEN {_UNKNOWN_FLAG} = 0 AND
+    json_type(attributes, '$."tracemeter.cost.usd"') IN ('integer','real') AND
+    {_RAW_COST} BETWEEN 0 AND 1.7976931348623157e308 THEN {_RAW_COST} END"""
+_UNKNOWN = f"""({_UNKNOWN_FLAG} OR ({_COST} IS NULL AND ({_CALL} OR {_RAW_COST} IS NOT NULL)))"""
 
 
 def default_db_path() -> Path:
@@ -117,6 +138,24 @@ class SqliteStore:
             ).fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    def trace_detail(self, trace_id: str) -> dict[str, Any]:
+        """Keep display measurements separate from the original span attributes."""
+        rows = self._read(
+            f"""SELECT spans.*, {_COST} AS known_cost, {_UNKNOWN} AS unpriced,
+                       {_CALL} AS model_call
+                FROM spans WHERE trace_id = ? ORDER BY start_time, span_id""",
+            [trace_id],
+        )
+        spans = []
+        measurements = []
+        for row in rows:
+            span = self._row_to_dict(row)
+            measurements.append(
+                {key: span.pop(key) for key in ("known_cost", "unpriced", "model_call")}
+            )
+            spans.append(span)
+        return {"trace_id": trace_id, "spans": spans, "measurements": measurements}
+
     @staticmethod
     def _trace_query(
         name_contains: Optional[str] = None,
@@ -144,10 +183,11 @@ class SqliteStore:
         measures = (
             ""
             if not (totals or duration_filter or cost_filter)
-            else """
+            else f"""
                    , MAX(end_time) AS ended, COUNT(*) AS span_count,
-                   SUM(COALESCE(json_extract(attributes, '$."tracemeter.cost.usd"'), 0)) AS cost,
-                   SUM(COALESCE(json_extract(attributes, '$."tracemeter.cost.unknown"'), 0)) AS unknown,
+                   COALESCE(SUM({_COST}), 0) AS cost,
+                   COUNT({_COST}) AS priced_steps,
+                   SUM({_UNKNOWN}) AS unknown,
                    SUM(COALESCE(json_extract(attributes, '$."gen_ai.usage.input_tokens"'), 0)
                      + COALESCE(json_extract(attributes, '$."gen_ai.usage.output_tokens"'), 0)) AS tokens
         """
@@ -165,14 +205,7 @@ class SqliteStore:
             query += " AND MAX(instr(lower(error_message), lower(?))) > 0"
             params.append(error)
         if cost_filter:
-            # Imported spans may have model usage without an explicit unknown flag.
-            query += """ AND unknown = 0 AND MAX(
-                json_extract(attributes, '$."tracemeter.cost.usd"') IS NULL AND (
-                    COALESCE(json_extract(attributes, '$."gen_ai.request.model"'), '') != '' OR
-                    COALESCE(json_extract(attributes, '$."gen_ai.response.model"'), '') != '' OR
-                    COALESCE(json_extract(attributes, '$."gen_ai.usage.input_tokens"'), 0) > 0 OR
-                    COALESCE(json_extract(attributes, '$."gen_ai.usage.output_tokens"'), 0) > 0
-                )) = 0"""
+            query += " AND unknown = 0 AND priced_steps > 0"
         for metric, low, high in (
             ("ROUND((ended - started) * 1000, 3)", min_ms, max_ms),
             ("ROUND(cost, 8)", min_cost, max_cost),
@@ -225,7 +258,7 @@ class SqliteStore:
             f"""
             WITH page AS ({query} ORDER BY started DESC, trace_id LIMIT ? OFFSET ?)
             SELECT trace_id, started AS start_time, ended AS end_time, span_count,
-                   error_count, cost AS total_cost_usd, unknown, tokens,
+                   error_count, cost AS total_cost_usd, unknown, priced_steps, tokens,
                    (SELECT name FROM spans WHERE trace_id = page.trace_id
                     ORDER BY parent_span_id IS NULL DESC, start_time, span_id LIMIT 1) AS name
             FROM page ORDER BY started DESC, trace_id
@@ -235,6 +268,7 @@ class SqliteStore:
         traces = [dict(row) for row in rows]
         for trace in traces:
             trace["has_unknown_cost"] = bool(trace.pop("unknown"))
+            trace["unmeasured"] = not trace.pop("priced_steps") and not trace["has_unknown_cost"]
             trace["name"] = trace["name"] or "(unnamed trace)"
         return traces
 
@@ -275,8 +309,7 @@ class SqliteStore:
         **filters,
     ) -> list[dict[str, Any]]:
         groups = {
-            "model": """COALESCE(NULLIF(json_extract(attributes, '$."gen_ai.request.model"'), ''),
-                                 json_extract(attributes, '$."gen_ai.response.model"'))""",
+            "model": _MODEL,
             "day": "date(started, 'unixepoch')",
             "name": "name",
         }
@@ -288,8 +321,9 @@ class SqliteStore:
             f"""
             WITH matched AS ({query})
             SELECT {key} AS key, COUNT(*) AS call_count,
-                   SUM(COALESCE(json_extract(attributes, '$."tracemeter.cost.usd"'), 0)) AS cost_usd,
-                   SUM(COALESCE(json_extract(attributes, '$."tracemeter.cost.unknown"'), 0)) AS unknown_cost_count,
+                   COALESCE(SUM({_COST}), 0) AS cost_usd,
+                   COUNT({_COST}) AS priced_steps,
+                   SUM({_UNKNOWN}) AS unknown_cost_count,
                    SUM(COALESCE(json_extract(attributes, '$."tracemeter.latency_ms"'),
                                 (end_time - start_time) * 1000, 0)) AS total_latency_ms
             FROM spans JOIN matched USING (trace_id)
@@ -320,6 +354,7 @@ class SqliteStore:
             SELECT date(started, 'unixepoch') AS day, COUNT(*) AS trace_count,
                    SUM(span_count) AS span_count, SUM(cost) AS total_cost_usd,
                    SUM(unknown) AS unknown_cost_span_count, SUM(tokens) AS tokens,
+                   SUM(priced_steps) AS priced_steps, SUM(priced_steps = 0 AND unknown = 0) AS unmeasured_runs,
                    SUM(error_count > 0) AS error_trace_count,
                    AVG(ended - started) * 1000 AS avg_trace_latency_ms,
                    COUNT(ended) AS completed
@@ -339,6 +374,8 @@ class SqliteStore:
                 "trace_count",
                 "span_count",
                 "unknown_cost_span_count",
+                "unmeasured_runs",
+                "priced_steps",
                 "tokens",
                 "error_trace_count",
             )
@@ -361,13 +398,11 @@ class SqliteStore:
             f"""
             WITH matched AS ({query})
             SELECT trace_id, started, error_count, name, end_time,
-                   COALESCE(NULLIF(json_extract(attributes, '$."gen_ai.request.model"'), ''),
-                            json_extract(attributes, '$."gen_ai.response.model"')) AS model,
+                   {_MODEL} AS model,
                    json_extract(attributes, '$."gen_ai.operation.name"') AS operation,
                    json_extract(attributes, '$."gen_ai.usage.input_tokens"') AS inputs,
                    json_extract(attributes, '$."gen_ai.usage.output_tokens"') AS outputs,
-                   json_extract(attributes, '$."tracemeter.cost.usd"') AS cost,
-                   json_extract(attributes, '$."tracemeter.cost.unknown"') AS unknown
+                   {_COST} AS cost, {_UNKNOWN} AS unknown, {_CALL} AS model_call
             FROM spans JOIN matched USING (trace_id)
             ORDER BY started, trace_id, parent_span_id IS NULL DESC, start_time, span_id
             """,
@@ -394,6 +429,39 @@ class SqliteStore:
             params,
         )
         return [self._row_to_dict(r) for r in rows]
+
+    def baseline(self, task: str):
+        rows = self._read("SELECT trace_id FROM tracemeter_baselines WHERE task = ?", [task])
+        return next(iter(self.list_traces(trace_ids=[rows[0][0]])), None) if rows else None
+
+    def manage(self, action, trace_id, revision):
+        """Only apply a reviewed change to the same snapshot of this database."""
+        with self._lock, self._conn:
+            conn = self._conn
+            conn.execute("BEGIN IMMEDIATE")
+            if revision != [conn.execute("PRAGMA data_version").fetchone()[0], conn.total_changes]:
+                raise ValueError("Runs changed. Refresh and try again.")
+            if action == "clear":
+                conn.execute("DELETE FROM tracemeter_baselines")
+                return conn.execute("DELETE FROM spans").rowcount
+            row = conn.execute(
+                """SELECT name FROM spans WHERE trace_id = ?
+                   ORDER BY parent_span_id IS NULL DESC, start_time, span_id LIMIT 1""",
+                [trace_id],
+            ).fetchone()
+            if not row:
+                raise ValueError("Run no longer available.")
+            if action == "pin":
+                conn.execute(
+                    "INSERT OR REPLACE INTO tracemeter_baselines VALUES (?, ?)", (row[0], trace_id)
+                )
+            elif action in ("unpin", "delete"):
+                conn.execute("DELETE FROM tracemeter_baselines WHERE trace_id = ?", [trace_id])
+                if action == "delete":
+                    return conn.execute("DELETE FROM spans WHERE trace_id = ?", [trace_id]).rowcount
+            else:
+                raise ValueError("Unknown action.")
+            return 0
 
     def close(self) -> None:
         with self._lock:

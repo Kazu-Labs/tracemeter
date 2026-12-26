@@ -18,10 +18,17 @@ from tracemeter.storage.sqlite_store import SqliteStore
 @dataclass
 class _Run:
     cost: float
-    priced: bool
+    measured: bool
     latency: Optional[float]
     failed: bool
     tokens: int
+    calls: int = 0
+    missing_usage: int = 0
+    missing_price: int = 0
+
+    @property
+    def priced(self):
+        return self.measured and not self.missing_usage and not self.missing_price
 
 
 def _summary(runs: list[_Run]) -> dict:
@@ -35,6 +42,13 @@ def _summary(runs: list[_Run]) -> dict:
         "tokens": sum(r.tokens for r in runs),
         "errors": sum(r.failed for r in runs),
         "priced": len(priced),
+        "measured": sum(r.measured for r in runs),
+        "unmeasured": sum(
+            not r.measured and not r.missing_usage and not r.missing_price for r in runs
+        ),
+        "no_calls": sum(not r.calls for r in runs),
+        "missing_usage": sum(r.missing_usage for r in runs),
+        "missing_price": sum(r.missing_price for r in runs),
         "avg_cost": sum(priced) / len(priced) if priced else None,
         "avg_tokens": sum(r.tokens for r in runs) / len(runs),
         "completed": len(times),
@@ -75,7 +89,7 @@ def _regression(pipelines):
             continue
 
         def batch(group):
-            return {"totals": _summary(group), "unknown": any(not r.priced for r in group)}
+            return {"totals": _summary(group)}
 
         diff = comparison(batch(runs[-2 * n : -n]), batch(runs[-n:]))
         changed = {}
@@ -92,10 +106,21 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
     """Group whole runs, but reprice only measured generation calls."""
     pipelines = defaultdict(list)
     groups = defaultdict(list)
-    sources = defaultdict(lambda: {"cost": 0, "inputs": 0, "outputs": 0, "calls": 0})
+
+    def sources_for_task():
+        return defaultdict(lambda: {"cost": 0, "inputs": 0, "outputs": 0, "calls": 0})
+
+    def ranked(source):
+        return sorted(
+            [{"model": key, **value} for key, value in source.items()],
+            key=lambda row: -row["cost"],
+        )
+
+    sources = sources_for_task()
+    task_sources = defaultdict(sources_for_task)
     failures = Counter()
     spend = Counter()
-    skipped = 0
+    skipped = Counter()
     unknown = 0
     signals = Signals() if include_rates else None
     rows = store.analysis_rows(**filters)
@@ -105,7 +130,7 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
         name = root["name"] or "(unnamed trace)"
         end = max((s["end_time"] for s in trace if s["end_time"] is not None), default=None)
         latency = (end - root["started"]) * 1000 if end is not None else None
-        run = _Run(0, True, latency, bool(root["error_count"]), 0)
+        run = _Run(0, False, latency, bool(root["error_count"]), 0)
         if signals:
             signals.observe(name, trace)
         models = set()
@@ -118,23 +143,28 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
                 run.tokens += inputs
             if _valid(outputs):
                 run.tokens += outputs
-            priced = _valid(s["cost"]) and not s["unknown"]
+            run.calls += s["model_call"]
+            priced = s["cost"] is not None
             if priced:
+                run.measured = True
                 run.cost += s["cost"]
-            elif model or s["unknown"] or inputs or outputs:
-                run.priced = False
+            elif s["unknown"]:
+                if s["model_call"] and not (_valid(inputs) or _valid(outputs)):
+                    run.missing_usage += 1
+                else:
+                    run.missing_price += 1
                 unknown += 1
             if not generation(model, s["operation"]):
                 continue
             models.add(model)
             if not priced or not _valid(inputs) or not _valid(outputs) or inputs + outputs == 0:
-                skipped += 1
+                skipped[name] += 1
                 continue
-            entry = sources[model]
-            entry["calls"] += 1
-            entry["inputs"] += inputs
-            entry["outputs"] += outputs
-            entry["cost"] += s["cost"]
+            for entry in (sources[model], task_sources[name][model]):
+                entry["calls"] += 1
+                entry["inputs"] += inputs
+                entry["outputs"] += outputs
+                entry["cost"] += s["cost"]
         pipelines[name].append(run)
         spend[name] += run.cost
         groups[name, tuple(sorted(models))].append(run)
@@ -151,10 +181,7 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
     top_failure = failures.most_common(1)
     top_cost = spend.most_common(1)
     rates = PricingEngine().generation_rates() if include_rates else []
-    measured = sorted(
-        [{"model": key, **value} for key, value in sources.items()],
-        key=lambda row: -row["cost"],
-    )
+    measured = ranked(sources)
     suggestions = signals.results(pipelines, measured, rates) if signals else []
     if signals:
         change = _regression(pipelines)
@@ -166,7 +193,13 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
         "started": rows[0]["started"] if rows else None,
         "latest": rows[-1]["started"] if rows else None,
         "pipelines": [
-            {"name": name, "groups": by_pipeline[name], **_summary(pipelines[name])}
+            {
+                "name": name,
+                "groups": by_pipeline[name],
+                "sources": ranked(task_sources[name]),
+                "skipped": skipped[name],
+                **_summary(pipelines[name]),
+            }
             for name in ordered
         ],
         "trend": max(
@@ -182,7 +215,7 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
         ),
         "unknown": unknown,
         "sources": measured,
-        "skipped": skipped,
+        "skipped": sum(skipped.values()),
         "rates": rates,
         "recommendations": suggestions,
     }
