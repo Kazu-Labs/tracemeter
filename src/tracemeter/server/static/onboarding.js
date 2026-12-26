@@ -41,7 +41,7 @@ with tm.span("first_run"):
 
 const { version, source, install } = document.body.dataset;
 
-function connect() {
+export function connect() {
   const location =
     source === "Checkout"
       ? " Run this from the TraceMeter checkout."

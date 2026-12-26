@@ -8,7 +8,7 @@ from tracemeter import __version__
 
 _REPO = "https://github.com/Kazu-Labs/tracemeter"
 _ARCHIVE = f"{_REPO}/archive/refs/heads/main.zip"
-_DASHBOARD = ".[server]" if __version__ == "0.0.0+unknown" else f"tracemeter[server]=={__version__}"
+_DASHBOARD = "." if __version__ == "0.0.0+unknown" else f"tracemeter=={__version__}"
 DASHBOARD_INSTALL = f'python -m pip install "{_DASHBOARD}"'
 
 
@@ -28,9 +28,9 @@ def app_install():
         vcs = origin.get("vcs_info")
         if isinstance(vcs, dict) and re.fullmatch("[0-9a-f]{40}", str(vcs.get("commit_id"))):
             archive = f"{_REPO}/archive/{vcs['commit_id']}.zip"
-        return "GitHub", f'python -m pip install "tracemeter[server] @ {archive}"'
+        return "GitHub", f'python -m pip install "tracemeter @ {archive}"'
     if "dir_info" in origin or __version__ == "0.0.0+unknown":
-        return "Checkout", 'python -m pip install ".[server]"'
+        return "Checkout", 'python -m pip install "."'
     if isinstance(url, str) and url.startswith("file:") and url.endswith("/" + wheel):
-        return "Wheel", f'python -m pip install "./{wheel}[server]"'
+        return "Wheel", f'python -m pip install "./{wheel}"'
     return "Package", DASHBOARD_INSTALL

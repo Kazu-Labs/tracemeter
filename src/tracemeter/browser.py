@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shlex
 import socket
@@ -35,9 +36,19 @@ def dashboard_url(base, trace_id):
     return f"{base}/#traces?run={quote(trace_id, safe='')}"
 
 
+def bind_local(sock, port):
+    """Only fall back when the default port is busy. Honor explicit ports."""
+    try:
+        sock.bind(("127.0.0.1", 8765 if port is None else port))
+    except OSError as exc:
+        if port is not None or exc.errno != errno.EADDRINUSE:
+            raise
+        sock.bind(("127.0.0.1", 0))
+
+
 def serve(app, args, uvicorn):
-    options = dict(host=args.host, port=args.port, log_level="warning")
-    if not args.open and args.port:
+    options = dict(host=args.host, port=args.port or 0, log_level="warning")
+    if not args.open and args.port and args.command != "start":
         with suppress(KeyboardInterrupt):
             uvicorn.run(app, **options)
         return
@@ -56,7 +67,15 @@ def serve(app, args, uvicorn):
                     threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
     with suppress(KeyboardInterrupt):
-        DashboardServer(uvicorn.Config(app, **options)).run()
+        server = DashboardServer(uvicorn.Config(app, **options))
+        if args.port is None:
+            with socket.socket() as sock:
+                if os.name == "posix":
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                bind_local(sock, None)
+                server.run(sockets=[sock])
+        else:
+            server.run()
 
 
 class DashboardError(Exception):
@@ -64,7 +83,7 @@ class DashboardError(Exception):
 
 
 @contextmanager
-def run_dashboard(path, project, port):
+def run_dashboard(path, project, port, *, switch_projects):
     """Bind before executing user code. Only keep the console open on success."""
     try:
         import uvicorn
@@ -73,12 +92,13 @@ def run_dashboard(path, project, port):
         raise DashboardError(f"Install the dashboard with {DASHBOARD_INSTALL}") from exc
 
     from tracemeter.storage.sqlite_store import SqliteStore
+    from tracemeter.server.workspace import workspace
 
     with socket.socket() as sock, ExitStack() as stack:
         try:
             if os.name == "posix":
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(("127.0.0.1", port))
+            bind_local(sock, port)
             sock.listen()
         except (OSError, OverflowError) as exc:
             raise DashboardError(f"Cannot use port {port}. Try --port 0 for a free port.") from exc
@@ -87,10 +107,14 @@ def run_dashboard(path, project, port):
         except (OSError, sqlite3.Error) as exc:
             raise DashboardError(f"Cannot open {path}. Check it with tracemeter doctor.") from exc
         stack.callback(store.close)
-        app = create_app(store, project=project)
+        app = create_app(store, project=project, managed=True)
         server = uvicorn.Server(
             uvicorn.Config(
-                app, log_config=None, access_log=False, log_level="warning", loop="asyncio"
+                workspace(app) if switch_projects else app,
+                log_config=None,
+                access_log=False,
+                log_level="warning",
+                loop="asyncio",
             )
         )
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)

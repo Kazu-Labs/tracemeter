@@ -16,13 +16,21 @@ from tracemeter.projects import add_database, database, list_projects, project_n
 from tracemeter.storage.sqlite_store import default_db_path
 
 
+def _cmd_start(args):
+    import uvicorn
+    from tracemeter.server.workspace import workspace
+
+    serve_dashboard(workspace(), args, uvicorn)
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
         from tracemeter.server.app import create_app
     except ImportError:
         print(
-            f"The dashboard server requires extra dependencies.\n{DASHBOARD_INSTALL}",
+            f"Reinstall TraceMeter to restore the dashboard.\n{DASHBOARD_INSTALL}",
             file=sys.stderr,
         )
         return 1
@@ -45,7 +53,12 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             print(f"No {target} in {store.db_path}. Check --db or --project.", file=sys.stderr)
             return 1
         args.trace = rows[0]["trace_id"]
-    app = create_app(store=store, project=args.project)
+    local = bool(local_url(args.host, args.port))
+    app = create_app(store=store, project=args.project, managed=local)
+    if args.host in {"127.0.0.1", "localhost"} and not args.db:
+        from tracemeter.server.workspace import workspace
+
+        app = workspace(app)
 
     print(f"TraceMeter dashboard: reading {store.db_path}")
     if not args.open and args.port:
@@ -115,7 +128,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
         except ImportError:
             if args.db or args.open:
                 print(
-                    "The dashboard requires extra dependencies. Run\n"
+                    "Reinstall TraceMeter to restore the dashboard. Run\n"
                     f"  {DASHBOARD_INSTALL}\n"
                     "For a terminal preview, run python -m tracemeter demo --summary.",
                     file=sys.stderr,
@@ -157,7 +170,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
                 print("  python -m tracemeter demo")
             return 0
 
-        app = create_app(store=store, demo=True)
+        app = create_app(store=store, demo=True, managed=bool(local_url(args.host, args.port)))
         if args.open or not args.port:
             print(f"Explore {summary.trace_count} sample runs.")
         else:
@@ -211,12 +224,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tracemeter",
         description="Explore the cost and latency of local LLM traces.",
-        epilog="New here? Run tracemeter demo to explore sample runs without an API key.",
+        epilog="Run tracemeter to open the launcher, or tracemeter demo for sample runs.",
     )
     from tracemeter import __version__
 
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    start = subparsers.add_parser("start", help="Open sample data, your app or previous runs")
+    start.add_argument("--port", type=int, help="Prefer 8765, then a free port")
+    start.add_argument("--no-open", dest="open", action="store_false", help="Print the URL only")
+    start.set_defaults(func=_cmd_start, host="127.0.0.1")
 
     serve = subparsers.add_parser("serve", help="Launch the local dashboard")
     serve.add_argument("--host", default="127.0.0.1")
@@ -300,10 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = build_parser()
-    if len(sys.argv) == 1:
-        parser.print_help()
-        return
-    args = parser.parse_args()
+    args = parser.parse_args(sys.argv[1:] or ["start"])
     if getattr(args, "open", False) and not local_url(args.host, args.port):
         parser.error("--open requires localhost or a loopback address.")
     sys.exit(args.func(args))

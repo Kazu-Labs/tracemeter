@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tracemeter"
-version = "0.9.0"
+version = "0.10.0"
 description = "Trace LLM costs, latency, and failures in a local dashboard with SQLite storage and OpenTelemetry support."
 dynamic = ["readme"]
 license = "Apache-2.0"
@@ -31,7 +31,7 @@ classifiers = [
     "Environment :: Web Environment",
     "Typing :: Typed",
 ]
-dependencies = []
+dependencies = ["fastapi>=0.110.0", "uvicorn>=0.27.0"]
 
 [project.optional-dependencies]
 openai = ["openai>=1.66.0"]
@@ -42,7 +42,8 @@ langchain = ["langchain-core>=0.2.0"]
 # this extra a no-op on 3.9 instead of a hard install failure, same
 # handling as the `mcp` extra below.
 llamaindex = ["llama-index-core>=0.11.0; python_version>='3.10'"]
-server = ["fastapi>=0.110.0", "uvicorn>=0.27.0"]
+# Compatibility with existing install commands.
+server = []
 otlp = ["opentelemetry-proto>=1.20.0"]
 # mcp>=2.0.0's MCPServer API (the one tracemeter.mcp_server is written
 # against) requires Python 3.10+; the marker makes this extra a no-op on
@@ -54,8 +55,6 @@ all = [
     "anthropic>=0.25.0",
     "langchain-core>=0.2.0",
     "llama-index-core>=0.11.0; python_version>='3.10'",
-    "fastapi>=0.110.0",
-    "uvicorn>=0.27.0",
     "opentelemetry-proto>=1.20.0",
     "mcp>=2.0.0; python_version>='3.10'",
 ]

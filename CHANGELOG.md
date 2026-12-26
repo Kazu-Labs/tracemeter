@@ -2,6 +2,14 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.10.0] - Unreleased
+
+- Open TraceMeter with `tracemeter`. Explore sample data, trace a script or return to a project. The launcher and `run --open` find an available port automatically.
+- Review estimated spend at 10,000 similar runs, cheaper model candidates and findings linked to individual steps or comparisons.
+- Save one baseline per task and database. Compare cost, latency, tokens and calls. Download a PNG or HTML card with measurements only.
+- Switch projects, resume your last view and remove local runs with confirmation.
+- FastAPI and Uvicorn are now standard dependencies. The `server` extra remains compatible.
+
 ## [0.9.0] - Unreleased
 
 - Move from the demo to a live trace without stopping the demo. **Trace your app** prepares install and launch commands for your Python file and client.

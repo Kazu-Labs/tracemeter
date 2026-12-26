@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from tracemeter.advice import valid
 from tracemeter.storage.sqlite_store import SqliteStore
 
 
-def _trace_totals(detail: dict[str, Any]) -> dict[str, Any]:
+def trace_totals(detail: dict[str, Any]) -> dict[str, Any]:
     spans = detail["spans"]
     measurements = detail["measurements"]
     prices = [m["known_cost"] for m in measurements if m["known_cost"] is not None]
@@ -19,7 +20,34 @@ def _trace_totals(detail: dict[str, Any]) -> dict[str, Any]:
         latency_ms = (end - start) * 1000.0
     else:
         latency_ms = 0.0
-    return {"cost_usd": cost, "latency_ms": latency_ms, "span_count": len(spans)}
+    tokens = []
+    calls = 0
+    missing_usage = False
+    for s, m in zip(spans, measurements):
+        if not m["model_call"]:
+            continue
+        calls += 1
+        attrs = s["attributes"]
+        usage = [attrs.get(f"gen_ai.usage.{field}_tokens") for field in ("input", "output")]
+        available = [n for n in usage if valid(n)]
+        model = attrs.get("gen_ai.request.model") or attrs.get("gen_ai.response.model")
+        embedding = (
+            attrs.get("gen_ai.operation.name") in ("embedding", "embeddings")
+            or "embed" in str(model).lower()
+        )
+        if not valid(usage[0]) or (not valid(usage[1]) and not embedding):
+            missing_usage = True
+        tokens.extend(available)
+    return {
+        "cost_usd": cost,
+        "latency_ms": latency_ms,
+        "span_count": len(spans),
+        "tokens": sum(tokens) if tokens else None,
+        "missing_usage": missing_usage,
+        "calls": calls,
+        "failed": any(s["status"] == "error" for s in spans),
+        "complete": all(s["end_time"] is not None for s in spans),
+    }
 
 
 def _steps_by_name(detail: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -41,8 +69,8 @@ def compare_traces(store: SqliteStore, trace_id_a: str, trace_id_b: str) -> dict
     spans_a = store.trace_detail(trace_id_a)
     spans_b = store.trace_detail(trace_id_b)
 
-    totals_a = _trace_totals(spans_a)
-    totals_b = _trace_totals(spans_b)
+    totals_a = trace_totals(spans_a)
+    totals_b = trace_totals(spans_b)
 
     steps_a = _steps_by_name(spans_a)
     steps_b = _steps_by_name(spans_b)

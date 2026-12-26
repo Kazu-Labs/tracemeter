@@ -138,7 +138,8 @@ def check(url):
         for i in range(2):
             find(".choose input").nth(i).check()
         find("#compare").click()
-        expect(find("dialog")).to_contain_text("Change (B − A)")
+        expect(find("dialog .before-after")).to_contain_text("Before and after")
+        expect(find("dialog .results-table")).to_contain_text("Model calls")
         find("#close").click()
         find("#export").click()
         with page.expect_download() as report:

@@ -8,23 +8,23 @@
 **Try 71 sample runs without an account or API key.** Run this from any directory with [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uvx --from "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip" tracemeter demo --open
+uvx --from "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip" tracemeter
 ```
 
 **Using pip?** In your app’s Python 3.9+ virtual environment, run
 
 ```sh
-python -m pip install "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
-python -m tracemeter demo --open
+python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+python -m tracemeter
 ```
 
 <!-- preview-only -->
-These commands install the **GitHub preview** directly from the source archive. No Git installation required. From a checkout, use `python -m pip install ".[server]"`.
+These commands install the **GitHub preview** directly from the source archive. No Git installation required. From a checkout, use `uvx --from . tracemeter` or `python -m pip install .`.
 
-**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The live timeline, task projections and capture checks in this guide require 0.9.0 or later. Check your version with `python -m tracemeter --version`.
+**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The new home screen, saved baselines and private result cards require 0.10.0 or later. Check your version with `python -m tracemeter --version`.
 <!-- /preview-only -->
 
-Choose **Compare models → See estimate** to explore savings. Choose **Trace your app** to get commands for your Python script. The demo uses its own temporary database. Omit `--open` to copy the local URL yourself.
+Choose **Explore sample data** to compare models, **Trace my application** for a command tailored to your script, or **Open previous runs** to return to your local data. Use `tracemeter start --no-open` to print the URL without opening a browser.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -34,11 +34,11 @@ Choose **Compare models → See estimate** to explore savings. Choose **Trace yo
 
 ## Try the dashboard
 
-The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
+The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The home screen and `run --open` automatically choose a free port if 8765 is busy. Use `--port` to pick a specific port. The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
 
 **Want to see just one run?** Choose **Getting started → Try a priced example**. The sample shows why a reply costs $0.0045 and what 1,000 similar replies would cost. It uses fixed example rates, makes no requests to a model and leaves your database and budget unchanged.
 
-**Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures. This also works with just `python -m pip install tracemeter`. Without the dashboard dependencies, `demo` shows the same summary and prints the dashboard install command.
+**Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures.
 
 **Follow the demo**
 
@@ -53,6 +53,17 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 | What changed over time? | **Overview** shows daily cost, traces, and latency. In **Insights**, a pipeline with just one model group compares earlier and recent runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
 | Which step costs the most? | Open a successful priced run and choose **Review step** to inspect its highest cost. For totals, choose **Costs → By step**. To compare two specific runs, check both in **Traces** and select **Compare**. |
+
+### Learn from one run
+
+1. Open a successful run in **Traces**. See its cost, model calls, tokens and elapsed time. For a fully priced run, the monthly estimate scales that run to 10,000 similar runs. A cheaper model suggestion keeps other costs unchanged and assumes the same token counts. Test quality, features and latency before switching.
+2. Choose **Review step** or **Compare runs** to investigate a finding. TraceMeter flags cost increases of at least 20% and model changes since the last successful run of the same task. It also highlights three or more calls to the same step and model, inputs of 8,000 tokens or more and calls lasting at least three seconds.
+3. Choose **Set as baseline**. Open another run with the same root name and select **Compare with baseline**. Each comparison uses one run per side. Use similar workloads and check for missing prices or usage. The baseline is stored in this database and can be replaced or removed.
+4. Choose **Share results** to download a PNG or standalone HTML card. Both include measurements and coverage notes. They omit names, IDs, model names, attributes and error text. **Export raw data** includes sensitive details.
+
+Use **Projects and data** in the header to switch between your local database, named projects and the sample. **Open previous runs** remembers the last project and view in the same browser at the same address and port. Live updates reconnect when you restart the same dashboard there. Sample data and its baselines disappear on shutdown.
+
+In a local dashboard, **Delete…** removes one run. **Projects and data → Delete all runs…** clears the current database. Both require typing `DELETE` and remove associated baselines. Export a backup first. Deleting runs does not delete the database file or previously downloaded exports.
 
 ## Trace an existing Python script
 
@@ -152,13 +163,13 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 
 | Integration | How to start |
 | --- | --- |
-| Anthropic | Install `tracemeter[server,anthropic]` and wrap your client with `tm.instrument_anthropic(client)`. |
-| LiteLLM | Install `litellm` and `tracemeter[server]`, then call `tm.instrument_litellm(litellm)`. |
+| Anthropic | Install `tracemeter[anthropic]` and wrap your client with `tm.instrument_anthropic(client)`. |
+| LiteLLM | Install `litellm` and `tracemeter`, then call `tm.instrument_litellm(litellm)`. |
 | LangChain or LlamaIndex | Add a callback handler to the framework you already use. |
 | OpenTelemetry | Send OTLP/HTTP traces to `http://127.0.0.1:8765/v1/traces`. |
 | MCP | Run `tracemeter mcp` from an MCP client to query your local traces. |
 
-[Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. For the Python library alone, install `tracemeter` without extras. The core has no required dependencies.
+[Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. The standard install includes FastAPI and Uvicorn for the dashboard. Existing `tracemeter[server]` installs still work. Provider SDKs are optional.
 
 ### Understand missing costs
 
@@ -226,7 +237,7 @@ Run `tracemeter doctor` in your app environment to check your TraceMeter version
 | Symptom | What to check |
 | --- | --- |
 | Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Run the pip command at the top of this guide with the same Python interpreter. |
-| Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
+| Dashboard is empty or shows only demo data | Choose **Projects and data** and open the correct database, or run `tracemeter serve`. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Use `tracemeter run --open --port 0 app.py` to select a free port, or choose a fixed port with `--port 8766`. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |
 | Price download failed | Check HTTPS access to `raw.githubusercontent.com`. Retry `prices enable` if the initial setup failed, or `prices refresh` if already enabled. |

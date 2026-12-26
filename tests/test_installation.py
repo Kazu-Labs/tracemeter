@@ -25,26 +25,26 @@ def test_registry_or_unknown_origin(monkeypatch, raw):
     origin(monkeypatch, raw)
     assert installation.app_install() == (
         "Package",
-        f'python -m pip install "tracemeter[server]=={__version__}"',
+        f'python -m pip install "tracemeter=={__version__}"',
     )
 
 
 @pytest.mark.parametrize(
     ("info", "source", "spec"),
     [
-        ({"url": ARCHIVE}, "GitHub", f"tracemeter[server] @ {ARCHIVE}"),
+        ({"url": ARCHIVE}, "GitHub", f"tracemeter @ {ARCHIVE}"),
         (
             {
                 "url": "https://github.com/Kazu-Labs/tracemeter.git",
                 "vcs_info": {"commit_id": "a" * 40},
             },
             "GitHub",
-            "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/"
+            "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/"
             + "a" * 40
             + ".zip",
         ),
-        ({"url": "file:///private/app", "dir_info": {}}, "Checkout", ".[server]"),
-        ({"url": "file:///private/dist/" + WHEEL}, "Wheel", f"./{WHEEL}[server]"),
+        ({"url": "file:///private/app", "dir_info": {}}, "Checkout", "."),
+        ({"url": "file:///private/dist/" + WHEEL}, "Wheel", f"./{WHEEL}"),
     ],
 )
 def test_reuse_install_source(monkeypatch, info, source, spec):
@@ -58,4 +58,4 @@ def test_source_without_metadata(monkeypatch):
 
     monkeypatch.setattr(installation, "distribution", missing)
     monkeypatch.setattr(installation, "__version__", "0.0.0+unknown")
-    assert installation.app_install() == ("Checkout", 'python -m pip install ".[server]"')
+    assert installation.app_install() == ("Checkout", 'python -m pip install "."')

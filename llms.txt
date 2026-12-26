@@ -4,14 +4,14 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 
 ## Quickstart
 
-Use Python 3.9+ in a virtual environment. Run the GitHub preview from any directory. From a checkout, install `".[server]"` instead. No API keys are needed.
+Use Python 3.9+ in a virtual environment. Run the GitHub preview from any directory. From a checkout, install `.` instead. No API keys are needed.
 
 ```sh
-python -m pip install "tracemeter[server] @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
-python -m tracemeter demo --open
+python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+python -m tracemeter
 ```
 
-Check `python -m tracemeter --version` first if using PyPI. With versions before 0.9.0, omit `--open` and open the printed URL. Live timelines, task projections and capture checks require 0.9.0 or later.
+Check `python -m tracemeter --version` first if using PyPI. The launcher requires 0.10.0 or later. Older releases can use `tracemeter[server]` and `tracemeter demo`. Live timelines, task projections and capture checks require 0.9.0 or later.
 
 Choose **Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
 
@@ -37,7 +37,7 @@ TraceMeter uses bundled rates offline by default. With user consent, `tracemeter
 
 ## Provider example
 
-Install `python -m pip install "tracemeter[server,openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Responses (`client.responses.create`), Chat Completions and embeddings. Consume streamed Responses through the final usage event.
+Install `python -m pip install "tracemeter[openai]"`. The example uses an environment-provided `OPENAI_API_KEY` and makes a paid request. The OpenAI wrapper supports Responses (`client.responses.create`), Chat Completions and embeddings. Consume streamed Responses through the final usage event.
 
 ```python
 from openai import OpenAI
@@ -51,7 +51,7 @@ with tracemeter.span("my_pipeline"):
 
 ## Dashboard
 
-Live updates check for changes every two seconds and can be paused. Press / to search Traces, then filter by model, status, error text, duration or cost. Cost ranges require full pricing. Saved traces stay in the browser for the same database and origin. Copied trace links require the same local server address and database. Insights shows cost per task and projected spend at a chosen run count using fully priced traces grouped by root name.
+From the launcher, open sample data, get an app command or resume a previous project. For one run, inspect the 10,000-run monthly estimate, set a baseline for the task, compare with another run or download a measurements-only PNG or HTML card. Raw exports can include sensitive text. Use Projects and data to switch databases. Live updates check for changes every two seconds and can be paused. Press / to search Traces, then filter by model, status, error text, duration or cost. Cost ranges require full pricing. Saved traces stay in the browser for the same database and origin. Copied trace links require the same local server address and database. Insights shows cost per task and projected spend at a chosen run count using fully priced traces grouped by root name.
 
 Use Insights to find cost drivers, latency changes and failed runs, compare model groups or pipelines, and simulate a model switch at current rates with recorded token counts. Daily or monthly budgets show alerts in the open dashboard at 80% and 100% of known USD spend. Limits are local to this browser and database and never interrupt calls.
 

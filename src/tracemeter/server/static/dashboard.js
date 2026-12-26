@@ -11,7 +11,8 @@ import {
   get,
 } from "./ui.js";
 import { open, detail, compare } from "./details.js";
-import { firstRun } from "./onboarding.js";
+import { remember, restore } from "./spaces.js";
+import { firstRun, connect } from "./onboarding.js";
 import { summary, charts } from "./charts.js";
 
 import { renderInsights } from "./insights.js";
@@ -22,7 +23,6 @@ import { liveUpdates, watch } from "./live.js";
 
 let focused,
   revision,
-  instance,
   onlySaved = false;
 const pageSize = 25;
 const selected = new Map();
@@ -79,7 +79,8 @@ $("#clear").onclick = () => {
   $$(".choose input").forEach((c) => (c.checked = false));
   selection();
 };
-$("#compare").onclick = () => compare([...selected.values()]);
+$("#compare").onclick = () =>
+  compare([...selected.values()].sort((a, b) => a.start_time - b.start_time));
 
 function renderRuns(runs, total) {
   const explorer = view === "traces";
@@ -175,11 +176,10 @@ async function refresh(automatic = false) {
   try {
     const state = await get("changes", {}, signal);
     if (signal.aborted) return;
-    if (instance && instance !== state.instance) {
+    if (document.body.dataset.instance !== state.instance) {
       location.reload();
       return;
     }
-    instance = state.instance;
     $("#connection").hidden = true;
     const stamp = JSON.stringify(state);
     if (automatic && stamp === revision) return;
@@ -276,8 +276,8 @@ async function refresh(automatic = false) {
         "Export",
         `<h3>Share a report</h3>
         <p>Save an offline summary of the selected runs. Pipeline names and raw traces stay private.</p>
-        <a class="primary" download="tracemeter.html" href="/api/export?${new URLSearchParams({ ...params, format: "html" })}">${icon("download")} HTML report</a>
-        <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
+        <a class="primary" download="tracemeter.html" href="api/export?${new URLSearchParams({ ...params, format: "html" })}">${icon("download")} HTML report</a>
+        <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
       );
   } catch (e) {
     if (signal.aborted) return;
@@ -323,6 +323,7 @@ function navigate() {
   $("#start").hidden = true;
   if ($("dialog").open) $("dialog").close();
   view = link.hash.slice(1);
+  if (!focused) remember(view);
   document.body.dataset.view = view;
   $$("nav a").forEach((a) =>
     a.setAttribute("aria-current", a === link ? "page" : "false"),
@@ -406,4 +407,9 @@ $$("#period,#group,#filters select,#custom input").forEach(
 );
 liveUpdates(() => refresh(true));
 window.onhashchange = navigate;
+restore();
+const onboarding =
+  location.hash === "#connect" && document.body.dataset.budgetScope === "demo";
+if (onboarding) history.replaceState(null, "", "#overview");
 navigate();
+if (onboarding) connect();

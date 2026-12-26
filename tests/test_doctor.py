@@ -24,7 +24,7 @@ def test_offline_diagnostics(tmp_path, monkeypatch, capsys):
     assert __version__ in data["TraceMeter"]["message"]
     assert data["Python"]["status"] == "ok"
     assert "pip install openai" in data["SDKs"]["fix"]
-    assert f"tracemeter[server]=={__version__}" in data["Dashboard"]["fix"]
+    assert f"tracemeter=={__version__}" in data["Dashboard"]["fix"]
     assert data["Pricing"]["status"] == "ok"
     assert data["Database"]["status"] == "ok"
 

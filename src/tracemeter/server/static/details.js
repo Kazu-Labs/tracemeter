@@ -1,5 +1,8 @@
-import { $, esc, money, ms, date, latency, get } from "./ui.js";
+import { $, esc, money, ms, date, latency, get, count } from "./ui.js";
 import { traceActions } from "./bookmarks.js";
+import { findings, forecast } from "./review.js";
+import { compareOverview, share } from "./results.js";
+import { changeRun, confirmDelete } from "./spaces.js";
 const dialog = $("dialog");
 const body = $("#body");
 let request;
@@ -34,7 +37,7 @@ async function load(title, path, params, render, ready) {
     body.innerHTML = render(data);
     if (path === "example") wireSteps(body);
     else if (data.trace_id) wireTrace(body, data, signal);
-    ready?.();
+    ready?.(data);
   } catch (e) {
     if (e.name !== "AbortError") body.textContent = e.message;
   }
@@ -67,28 +70,63 @@ function wireSteps(box) {
   }
 }
 
-export async function wireTrace(box, { trace_id, spans }, signal) {
+export function wireTrace(box, { trace_id, spans, review, management }) {
   traceActions(box, trace_id);
   wireSteps(box);
-  const baseline = box.querySelector(".baseline");
-  if (!baseline) return;
-  const root = spans.find((s) => !s.parent_span_id);
-  if (!root) return;
-  try {
-    const previous = await get("previous-success", { trace_id }, signal);
-    if (signal.aborted || !previous) return;
-    const failed = {
-      trace_id,
-      name: root.name,
-      start_time: root.start_time,
-    };
-    baseline.hidden = false;
-    baseline.title =
-      "Last successful " + root.name + " · " + date(previous.start_time);
-    baseline.onclick = () => compare([previous, failed], true);
-  } catch {
-    // The timeline is still usable if the optional baseline lookup fails.
+  if (!review) return;
+  const root = spans.find((s) => !s.parent_span_id) || spans[0];
+  const run = { trace_id, name: root.name, start_time: root.start_time };
+  const actions = box.querySelector(".trace-actions");
+  function add(label, fn, cls = "") {
+    const btn = document.createElement("button");
+    btn.className = cls;
+    btn.textContent = label;
+    btn.onclick = fn;
+    actions.insertBefore(btn, actions.querySelector("small"));
+    return btn;
   }
+  const previous = review.previous;
+  const recovery = box.querySelector(".baseline");
+  if (recovery && previous) {
+    recovery.hidden = false;
+    recovery.title =
+      "Last successful " + root.name + " · " + date(previous.start_time);
+    recovery.onclick = () => compare([previous, run], true);
+  }
+  findings(box, review, () => compare([previous, run]));
+  if (management) {
+    const base = review.baseline;
+    const pinned = base?.trace_id === trace_id;
+    if (base && !pinned)
+      add(
+        "Compare with baseline",
+        () => compare([base, run]),
+        "primary compareBase",
+      );
+    const pin = add(
+      pinned
+        ? "Remove baseline"
+        : base
+          ? "Replace baseline"
+          : "Set as baseline",
+      async () => {
+        pin.disabled = true;
+        try {
+          await changeRun(pinned ? "unpin" : "pin", trace_id, management);
+          if (box.closest("dialog")) detail(run);
+          else $("#refresh").click();
+        } catch (e) {
+          actions.querySelector("small").textContent = e.message;
+          pin.disabled = false;
+        }
+      },
+      "pin",
+    );
+    pin.title = "Baseline for " + root.name + " in this database";
+  }
+  add("Share results", () => share(open, review), "share");
+  if (management && document.body.dataset.budgetScope !== "demo")
+    add("Delete…", () => confirmDelete(run), "plain remove-run");
 }
 
 function takeaway(spans, measurements, total) {
@@ -136,7 +174,10 @@ function takeaway(spans, measurements, total) {
   return `<section class="takeaway"><div><strong>${title}</strong><p>${hint}</p></div>${index == null ? "" : `<button data-step="${index}">Review step</button>`}</section>`;
 }
 
-export function waterfall({ trace_id, spans, measurements }, active = false) {
+export function waterfall(
+  { trace_id, spans, measurements, review },
+  active = false,
+) {
   const start = Math.min(...spans.map((s) => s.start_time));
   const end = Math.max(...spans.map((s) => s.end_time ?? s.start_time));
   const duration = end - start;
@@ -149,7 +190,28 @@ export function waterfall({ trace_id, spans, measurements }, active = false) {
     (slow, s) => (!slow || latency(s) > latency(slow) ? s : slow),
     null,
   );
+  // The standalone priced example has no stored run review.
+  const exampleTokens =
+    !review && !active && calls.length
+      ? calls.reduce(
+          (n, s) =>
+            n +
+            (s.attributes["gen_ai.usage.input_tokens"] || 0) +
+            (s.attributes["gen_ai.usage.output_tokens"] || 0),
+          0,
+        )
+      : null;
+  const usage = review?.tokens ?? exampleTokens;
+  const tokens =
+    usage == null ? "—" : count(usage) + (review?.missing_usage ? "+" : "");
   const failures = spans.filter((s) => s.status === "error").length;
+  let guidance = "";
+  if (!active && (!failures || unknown)) {
+    guidance =
+      !unknown && review?.findings.length
+        ? '<section class="takeaway run-finding" aria-live="polite"></section>'
+        : takeaway(spans, measurements, total);
+  }
   const cost = !priced.length
     ? unknown
       ? "Unpriced"
@@ -158,11 +220,12 @@ export function waterfall({ trace_id, spans, measurements }, active = false) {
   return `<div class="run-numbers">
   <div><small>Known cost</small><strong>${cost}</strong></div>
   <div><small>Model calls</small><strong>${calls.length}</strong></div>
-  <div><small>Slowest call</small><strong>${slowest ? ms(latency(slowest)) : "—"}</strong></div>
-  <div><small>Failed steps</small><strong class="${failures ? "bad" : ""}">${failures}</strong></div>
+  <div><small>Tokens</small><strong>${tokens}</strong></div>
+  <div><small>Elapsed</small><strong>${ms(duration * 1000)}</strong></div>
   </div>
-  <small>${date(start)} · ${spans.length} ${spans.length === 1 ? "step" : "steps"} · ${ms(duration * 1000)} · ${esc(trace_id)}</small>
- ${failure(spans)}${active || (failures && !unknown) ? "" : takeaway(spans, measurements, total)}
+  <small>${date(start)} · ${spans.length} ${spans.length === 1 ? "step" : "steps"}${slowest ? " · Slowest call " + ms(latency(slowest)) : ""}${failures ? " · " + failures + " failed" : ""}</small>
+ ${forecast(review)}
+ ${failure(spans)}${guidance}
  <h3>Timeline</h3><p>Expand a step to inspect its attributes.</p>${spans
    .map((s, i) => {
      const attrs = s.attributes;
@@ -211,13 +274,13 @@ export function compare([a, b], recovery = false) {
     { trace_a: a.trace_id, trace_b: b.trace_id },
     (data) => {
       const header =
-        "<tr><th>Step</th><th>A</th><th>B</th><th>Change (B − A)</th></tr>";
+        "<tr><th>Step</th><th>Before</th><th>After</th><th>Change</th></tr>";
       function table(field, format) {
         const row = (name, x, y, d) =>
           `<tr><td>${esc(name)}</td><td>${format(x)}</td><td>${format(y)}</td><td>${delta(d, format)}</td></tr>`;
         return `<div class="scroll"><table class="comparison"><thead>${header}</thead><tbody>
    ${row("Total", data.a[field], data.b[field], data.delta[field])}
-   ${data.steps.map((s) => row(s.name + (s.only_in ? " (only " + s.only_in.toUpperCase() + ")" : ""), s["a_" + field], s["b_" + field], s["b_" + field] - s["a_" + field])).join("")}
+   ${data.steps.map((s) => row(s.name + (s.only_in ? " (only " + (s.only_in === "a" ? "before" : "after") + ")" : ""), s["a_" + field], s["b_" + field], s["b_" + field] - s["a_" + field])).join("")}
    </tbody></table></div>`;
       }
       const cost =
@@ -230,21 +293,21 @@ export function compare([a, b], recovery = false) {
         const missing = data.steps
           .filter((s) => s.only_in === "a")
           .map((s) => s.name);
-        return `<p>A · Last success · ${date(a.start_time)}<br>B · Failed run · ${date(b.start_time)}</p>
+        return `<p>Before · Last success · ${date(a.start_time)}<br>After · Failed run · ${date(b.start_time)}</p>
           ${missing.length ? `<p>Steps recorded only in the successful run · <strong>${missing.map(esc).join(", ")}</strong></p>` : ""}
           <p>A failed run may stop early. Compare the steps that ran before interpreting totals.</p>
-          ${timing}${cost}
+          ${compareOverview(data.a, data.b)}${timing}${cost}
           <div class="trace-actions"><button id="returnTrace">Back to failed trace</button></div>`;
       }
-      return `<p>A · ${esc(a.name)} · ${date(a.start_time)} · ${esc(a.trace_id)}<br>B · ${esc(b.name)} · ${date(b.start_time)} · ${esc(b.trace_id)}</p>${cost}${timing}`;
+      return `<p>Before · ${esc(a.name)} · ${date(a.start_time)}<br>After · ${esc(b.name)} · ${date(b.start_time)}</p>${compareOverview(data.a, data.b)}${cost}${timing}`;
     },
-    recovery
-      ? () => {
-          $("#returnTrace").onclick = () => {
-            if (!$("#watch").hidden) dialog.close();
-            else detail(b);
-          };
-        }
-      : undefined,
+    (data) => {
+      body.querySelector(".share").onclick = () => share(open, data.a, data.b);
+      if (recovery)
+        $("#returnTrace").onclick = () => {
+          if (!$("#watch").hidden) dialog.close();
+          else detail(b);
+        };
+    },
   );
 }

@@ -19,6 +19,9 @@
     data-custom-db="CUSTOM_DB"
     data-project="PROJECT_NAME"
     data-version="APP_VERSION"
+    data-instance="DASHBOARD_INSTANCE"
+    data-workspace="WORKSPACE_MODE"
+    data-managed="MANAGED_MODE"
     data-source="INSTALL_SOURCE"
     data-install="INSTALL_COMMAND"
   >
@@ -40,6 +43,15 @@
         </nav>
         <div class="tools">
           <span class="source">Local DB</span>
+          <button
+            id="spaces"
+            class="plain"
+            hidden
+            aria-label="Projects and data"
+            title="Projects and data"
+          >
+            <i data-icon="layers"></i>
+          </button>
           <button
             id="guide"
             class="plain"

@@ -4,7 +4,7 @@
 
 ## Run without code changes
 
-Follow the [pip quickstart](../README.md#tracemeter) in the same environment as your Python application. From a checkout, use `python -m pip install ".[server]"`. Check your version with `python -m tracemeter --version`. The live dashboard commands below require 0.9.0 or later. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+Follow the [pip quickstart](../README.md#tracemeter) in the same environment as your Python application. From a checkout, use `python -m pip install .`. Check your version with `python -m tracemeter --version`. The live dashboard commands below require 0.9.0 or later. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
 
 | Existing command | With tracing |
 | --- | --- |
@@ -24,7 +24,7 @@ Follow the [pip quickstart](../README.md#tracemeter) in the same environment as 
 
 ## Anthropic
 
-Install `python -m pip install "tracemeter[server,anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
+Install `python -m pip install "tracemeter[anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
 
 ```python
 from anthropic import Anthropic
@@ -91,7 +91,7 @@ asyncio.run(main())
 
 ## LiteLLM
 
-Install `python -m pip install "tracemeter[server]" litellm`. Call the helper once before using `litellm.completion` or `litellm.acompletion`. This example uses `OPENAI_API_KEY`.
+Install `python -m pip install "tracemeter" litellm`. Call the helper once before using `litellm.completion` or `litellm.acompletion`. This example uses `OPENAI_API_KEY`.
 
 ```python
 import litellm
@@ -103,7 +103,7 @@ litellm.completion(model="gpt-4o-mini", messages=[{"role": "user", "content": "H
 
 ## LangChain
 
-Install `python -m pip install "tracemeter[langchain,server]" langchain-openai`. This example uses `OPENAI_API_KEY`. For another provider, attach the handler to its chat model.
+Install `python -m pip install "tracemeter[langchain]" langchain-openai`. This example uses `OPENAI_API_KEY`. For another provider, attach the handler to its chat model.
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -115,7 +115,7 @@ llm.invoke("Hello")
 
 ## LlamaIndex
 
-Install `python -m pip install "tracemeter[llamaindex,server]"` on Python 3.10+. Register the handler before constructing your existing LLM or embedding pipeline, then run that pipeline.
+Install `python -m pip install "tracemeter[llamaindex]"` on Python 3.10+. Register the handler before constructing your existing LLM or embedding pipeline, then run that pipeline.
 
 ```python
 from llama_index.core import Settings
@@ -126,7 +126,7 @@ Settings.callback_manager.add_handler(TraceMeterCallbackHandler())
 
 ## OpenTelemetry
 
-Install `python -m pip install "tracemeter[server,otlp]"` and run `tracemeter serve`. For an app with a configured OTLP/HTTP exporter, set the following environment variables before launching the app.
+Install `python -m pip install "tracemeter[otlp]"` and run `tracemeter serve`. For an app with a configured OTLP/HTTP exporter, set the following environment variables before launching the app.
 
 ```sh
 export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf

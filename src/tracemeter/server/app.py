@@ -27,7 +27,7 @@ try:
     from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
-        f"The dashboard server requires the server extra. Run {DASHBOARD_INSTALL}"
+        f"Reinstall TraceMeter to restore the dashboard. Run {DASHBOARD_INSTALL}"
     ) from exc
 
 from tracemeter.compare import compare_traces
@@ -35,6 +35,7 @@ from tracemeter.demo import priced_example
 from tracemeter.insights import analyze
 from tracemeter.projects import project_name
 from tracemeter.report import render_report
+from tracemeter.review import review
 from tracemeter.server.otlp import (
     MalformedOtlpPayload,
     parse_export_request_json,
@@ -46,29 +47,36 @@ _STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(
-    store: Optional[SqliteStore] = None, *, demo: bool = False, project: Optional[str] = None
+    store: Optional[SqliteStore] = None,
+    *,
+    demo: bool = False,
+    project: Optional[str] = None,
+    managed: bool = False,
+    custom_db: Optional[bool] = None,
 ) -> "FastAPI":
     if project is not None:
         project_name(project)
     app = FastAPI(title="TraceMeter", docs_url="/api/docs")
+    app.state.workspace = False
+    app.state.project = project
     app.state.store = store or SqliteStore.default()
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
     source, install = app_install()
+    # Resolve before a launched script can change the working directory or environment.
+    path = app.state.store.db_path.resolve()
+    if custom_db is None:
+        custom_db = not demo and not project and path != default_db_path().resolve()
+    key = "demo" if demo else hashlib.sha256(str(path).encode()).hexdigest()[:24]
 
     @app.get("/", response_class=HTMLResponse)
     def index():
         html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        # Scope browser settings to this database without exposing its path.
-        path = str(app.state.store.db_path.resolve())
-        key = "demo" if demo else hashlib.sha256(path.encode()).hexdigest()[:24]
-        custom = (
-            not demo
-            and not project
-            and app.state.store.db_path.resolve() != default_db_path().resolve()
-        )
-        html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom).lower())
+        html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom_db).lower())
+        html = html.replace("WORKSPACE_MODE", str(app.state.workspace).lower())
+        html = html.replace("DASHBOARD_INSTANCE", instance)
+        html = html.replace("MANAGED_MODE", str(managed).lower())
         html = html.replace("INSTALL_SOURCE", source).replace("INSTALL_COMMAND", escape(install))
         html = html.replace("APP_VERSION", escape(__version__))
         html = html.replace("PROJECT_NAME", project or "")
@@ -131,9 +139,49 @@ def create_app(
     ):
         return app.state.store.list_traces(limit=limit, offset=offset, **filters)
 
+    def details(trace_id):
+        running = app.state.running
+        store = app.state.store
+        stamp = store.revision()
+        detail = review(
+            app.state.store,
+            trace_id,
+            active=bool(running and running["id"] == trace_id),
+            managed=managed,
+        )
+        if managed and detail.get("review"):
+            detail["management"] = dict(instance=instance, revision=stamp)
+        return detail
+
+    if managed:
+
+        @app.post("/api/manage")
+        def manage(request: Request, body: dict):
+            if (
+                request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or request.headers.get("origin") != f"http://{request.headers['host']}"
+                or request.headers.get("x-tracemeter") != instance
+            ):
+                raise HTTPException(403, "Reopen this dashboard on localhost.")
+            action, trace_id = body.get("action"), body.get("id")
+            if action not in ("pin", "unpin", "delete", "clear") or (
+                action != "clear" and not isinstance(trace_id, str)
+            ):
+                raise HTTPException(400, "Invalid action.")
+            if action in ("delete", "clear") and body.get("confirm") != "DELETE":
+                raise HTTPException(400, "Deletion requires confirmation.")
+            running = app.state.running
+            if running and (action == "clear" or running["id"] == trace_id):
+                raise HTTPException(409, "Wait for the current run to finish.")
+            try:
+                count = app.state.store.manage(action, trace_id, body.get("revision"))
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return {"removed": count}
+
     @app.get("/api/traces/{trace_id}")
     def get_trace(trace_id: str):
-        detail = app.state.store.trace_detail(trace_id)
+        detail = details(trace_id)
         if not detail["spans"]:
             return JSONResponse({"error": "trace not found"}, status_code=404)
         return detail
@@ -143,7 +191,7 @@ def create_app(
     @app.get("/api/watch")
     def watch(trace_id: str):
         # A live trace may be waiting for its first completed span.
-        return app.state.store.trace_detail(trace_id)
+        return details(trace_id)
 
     @app.get("/api/previous-success")
     def previous_success(trace_id: str):

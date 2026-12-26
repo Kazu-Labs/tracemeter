@@ -82,7 +82,7 @@ export const latency = (run) =>
   run.end_time == null ? null : (run.end_time - run.start_time) * 1000;
 export async function get(path, params, signal) {
   const response = await fetch(
-    "/api/" + path + "?" + new URLSearchParams(params),
+    "api/" + path + "?" + new URLSearchParams(params),
     { signal },
   );
   if (!response.ok)

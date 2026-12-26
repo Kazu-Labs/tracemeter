@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS spans (
     error_message TEXT,
     attributes TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS tracemeter_baselines (
+    task TEXT PRIMARY KEY, trace_id TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_spans_trace_id ON spans(trace_id);
 CREATE INDEX IF NOT EXISTS idx_spans_parent ON spans(parent_span_id);
 CREATE INDEX IF NOT EXISTS idx_spans_start_time ON spans(start_time);
@@ -426,6 +429,39 @@ class SqliteStore:
             params,
         )
         return [self._row_to_dict(r) for r in rows]
+
+    def baseline(self, task: str):
+        rows = self._read("SELECT trace_id FROM tracemeter_baselines WHERE task = ?", [task])
+        return next(iter(self.list_traces(trace_ids=[rows[0][0]])), None) if rows else None
+
+    def manage(self, action, trace_id, revision):
+        """Only apply a reviewed change to the same snapshot of this database."""
+        with self._lock, self._conn:
+            conn = self._conn
+            conn.execute("BEGIN IMMEDIATE")
+            if revision != [conn.execute("PRAGMA data_version").fetchone()[0], conn.total_changes]:
+                raise ValueError("Runs changed. Refresh and try again.")
+            if action == "clear":
+                conn.execute("DELETE FROM tracemeter_baselines")
+                return conn.execute("DELETE FROM spans").rowcount
+            row = conn.execute(
+                """SELECT name FROM spans WHERE trace_id = ?
+                   ORDER BY parent_span_id IS NULL DESC, start_time, span_id LIMIT 1""",
+                [trace_id],
+            ).fetchone()
+            if not row:
+                raise ValueError("Run no longer available.")
+            if action == "pin":
+                conn.execute(
+                    "INSERT OR REPLACE INTO tracemeter_baselines VALUES (?, ?)", (row[0], trace_id)
+                )
+            elif action in ("unpin", "delete"):
+                conn.execute("DELETE FROM tracemeter_baselines WHERE trace_id = ?", [trace_id])
+                if action == "delete":
+                    return conn.execute("DELETE FROM spans WHERE trace_id = ?", [trace_id]).rowcount
+            else:
+                raise ValueError("Unknown action.")
+            return 0
 
     def close(self) -> None:
         with self._lock:

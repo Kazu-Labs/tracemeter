@@ -87,8 +87,13 @@ class Measurements:
                 model, spend = self.spend.most_common(1)[0]
                 safe = _label(model)
                 yield f"{safe} accounts for {spend / self.cost:.0%} of known spend."
+                if not (failed or self.errors or self.unknown):
+                    yield (
+                        f"Estimated monthly cost {_money(self.cost * 10000)} for 10,000 "
+                        "similar runs at the same rates."
+                    )
                 sources = [dict(model=m, **s) for m, s in self.sources.items()]
-                if sources:
+                if sources and not (failed or self.errors or self.unknown):
                     suggestion = alternative(sources, PricingEngine().generation_rates())
                     if suggestion:
                         yield (
