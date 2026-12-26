@@ -43,6 +43,18 @@ def check(url):
         expect(find("dialog")).to_contain_text("Change (B − A)")
         find("#close").click()
         find("#export").click()
+        with page.expect_download() as report:
+            find('dialog a[download="tracemeter.html"]').click()
+        html = report.value.path().read_text()
+        assert "Pipeline 01" in html and "agent_run" not in html and "timed out" not in html
+        offline = browser.new_page()
+        offline.context.set_offline(True)
+        offline.set_content(html)
+        expect(offline.locator("tbody tr")).to_have_count(1)
+        expect(offline.locator("dd").nth(1)).to_have_text("3")
+        offline.set_viewport_size({"width": 320, "height": 650})
+        assert offline.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        offline.close()
         with page.expect_download() as info:
             find("dialog a").last.click()
         assert info.value.suggested_filename == "tracemeter.json"

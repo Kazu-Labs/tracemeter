@@ -7,11 +7,15 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.4.0"
+python -m pip install --upgrade "tracemeter[server]>=0.5.0"
 tracemeter demo
 ```
 
 Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http://127.0.0.1:8765. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
+
+## CI checks and offline reports
+
+`tracemeter check --db run.db --max-cost 1 --max-errors 0 --json` exits 0 for pass, 1 for failed limits and 2 for missing traces or invalid input. Use `--baseline previous.db --max-cost-increase-pct 10` to check average cost per run. `tracemeter report --db run.db -o summary.html` saves an offline aggregate report with pipeline names hidden. [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md).
 
 ## Pricing
 

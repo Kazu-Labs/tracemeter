@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tracemeter"
-version = "0.4.0"
+version = "0.5.0"
 description = "Trace LLM costs, latency, and failures in a local dashboard with SQLite storage and OpenTelemetry support."
 readme = "README.md"
 license = "Apache-2.0"
