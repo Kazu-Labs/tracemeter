@@ -3,8 +3,13 @@
 Run it with or without TraceMeter. No network access or API key is needed.
 """
 
-import httpx
 from openai import OpenAI
+
+# Use the HTTP client installed with the SDK. Older releases depend on httpx.
+try:
+    import httpx
+except ModuleNotFoundError:
+    import httpx2 as httpx
 
 
 def reply(request: httpx.Request) -> httpx.Response:
