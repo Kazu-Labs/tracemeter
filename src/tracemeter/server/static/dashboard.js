@@ -17,6 +17,13 @@ import { summary, charts } from "./charts.js";
 import { renderInsights } from "./insights.js";
 import { checkBudget } from "./budget.js";
 
+import { bookmark, saved } from "./bookmarks.js";
+import { liveUpdates, watch } from "./live.js";
+
+let focused,
+  revision,
+  instance,
+  onlySaved = false;
 const pageSize = 25;
 const selected = new Map();
 let view,
@@ -34,10 +41,27 @@ function filters() {
     if (value("before"))
       params.start_before = Date.parse(value("before")) / 1000 + 59.999999;
     if (params.start_after > params.start_before)
-      throw Error("Choose a start before the end of the range.");
+      throw new RangeError("Choose a start before the end of the range.");
   } else if (period) params.start_after = Date.now() / 1000 - period * 86400;
   if (view === "traces") {
-    for (const field of ["name", "model", "status"])
+    if (onlySaved) params.ids = JSON.stringify([...saved]);
+    const fields = $$("#advanced input");
+    const active = fields.filter((el) => el.value).length;
+    $("#more").textContent = active ? "Filters (" + active + ")" : "Filters";
+    if (fields.some((el) => !el.validity.valid))
+      throw new RangeError("Enter a valid nonnegative number.");
+    for (const suffix of ["ms", "cost"]) {
+      const min = value("min_" + suffix),
+        max = value("max_" + suffix);
+      if (min && max && Number(min) > Number(max))
+        throw new RangeError("The minimum cannot exceed the maximum.");
+    }
+    for (const field of [
+      "name",
+      "model",
+      "status",
+      ...fields.map((el) => el.id),
+    ])
       if (value(field)) params[field] = value(field);
   }
   return params;
@@ -72,12 +96,13 @@ function renderRuns(runs, total) {
  <td><span class="badge ${r.error_count ? "bad" : ""}">${r.error_count ? "Error" : "Success"}</span></td>
  <td>${r.span_count}</td><td>${count(r.tokens)}</td><td>${ms(latency(r))}</td>
  <td>${r.has_unknown_cost && !r.total_cost_usd ? "Unpriced" : money(r.total_cost_usd) + (r.has_unknown_cost ? " + unpriced" : "")}</td>
- <td title="${new Date(r.start_time * 1000).toISOString()}">${date(r.start_time)}</td><td>${icon("next")}</td></tr>`,
+ <td title="${new Date(r.start_time * 1000).toISOString()}">${date(r.start_time)}</td><td>${explorer ? '<button class="plain bookmark"></button>' : icon("next")}</td></tr>`,
     )
     .join("");
   $$("#runs tbody tr").forEach((tr, i) => {
     const run = runs[i],
       check = tr.querySelector("input");
+    if (explorer) bookmark(tr.querySelector(".bookmark"), run.trace_id, true);
     check.setAttribute(
       "aria-label",
       "Compare " + run.name + " " + run.trace_id,
@@ -131,34 +156,42 @@ function showMessage(title, description, action, callback) {
     `<h2>${esc(title)}</h2><p>${esc(description)}</p><button>${action}</button>`;
   $("#message button").onclick = callback;
 }
-// Poll only an unfiltered empty database. Leave focus and copied snippets intact.
-async function waitForTrace() {
-  const { signal } = request;
-  if (signal.aborted) return;
-  if (!document.hidden) {
-    try {
-      const stats = await get("stats", {}, signal);
-      if (signal.aborted) return;
-      if (stats.trace_count) {
-        modelOptions = null;
-        return refresh();
-      }
-    } catch (error) {
-      if (!signal.aborted)
-        showMessage("Unable to load traces", error.message, "Retry", refresh);
-      return;
-    }
-  }
-  timer = setTimeout(waitForTrace, 2500);
-}
-async function refresh() {
+async function refresh(automatic = false) {
+  if (
+    automatic &&
+    ($("#refresh").getAttribute("aria-busy") === "true" ||
+      selected.size ||
+      timer)
+  )
+    return;
   clearTimeout(timer);
+  timer = null;
   request?.abort();
   request = new AbortController();
   const { signal } = request;
-  $("#refresh").classList.add("busy");
-  $("#export").disabled = true;
+  $("#refresh").setAttribute("aria-busy", "true");
+  $("#refresh").classList.toggle("busy", !automatic);
+  if (!automatic) $("#export").disabled = true;
   try {
+    const state = await get("changes", {}, signal);
+    if (signal.aborted) return;
+    if (instance && instance !== state.instance) {
+      location.reload();
+      return;
+    }
+    instance = state.instance;
+    $("#connection").hidden = true;
+    const stamp = JSON.stringify(state);
+    if (automatic && stamp === revision) return;
+    if (stamp !== revision) modelOptions = null;
+    if (automatic) {
+      checkBudget();
+    }
+    if (focused) {
+      await watch(focused, state.running, signal);
+      if (!signal.aborted) revision = stamp;
+      return;
+    }
     const params = filters();
     const explorer = view === "traces",
       overview = view === "overview",
@@ -185,6 +218,7 @@ async function refresh() {
           : get("cost_summary", params, signal),
     ]);
     if (signal.aborted) return;
+    revision = stamp;
     if (explorer) {
       modelOptions = models;
       const names = new Set(models.map((m) => m.key));
@@ -196,6 +230,13 @@ async function refresh() {
       $("#model").value = params.model || "";
     }
     if (insights ? !stats.pipelines.length : !stats.trace_count) {
+      if (onlySaved && !saved.size)
+        return showMessage(
+          "No saved traces",
+          "Use the bookmark in a trace to save it in this browser.",
+          "Show all traces",
+          reset,
+        );
       if (Object.keys(params).length)
         return showMessage(
           "No matching traces",
@@ -204,7 +245,6 @@ async function refresh() {
           reset,
         );
       firstRun();
-      timer = setTimeout(waitForTrace, 2500);
       return;
     }
     $("#start").hidden = true;
@@ -239,10 +279,22 @@ async function refresh() {
         <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
       );
   } catch (e) {
-    if (!signal.aborted)
-      showMessage("Unable to load traces", e.message, "Retry", refresh);
+    if (signal.aborted) return;
+    if (e instanceof RangeError) {
+      showMessage("Check your filters", e.message, "Clear filters", reset);
+    } else if (automatic) {
+      $("#connection").hidden = false;
+      $("#connection").textContent =
+        "Live update failed. Showing the last results and retrying…";
+    } else {
+      revision = null;
+      showMessage("Unable to load traces", e.message, "Retry", () => refresh());
+    }
   } finally {
-    if (!signal.aborted) $("#refresh").classList.remove("busy");
+    if (!signal.aborted) {
+      $("#refresh").classList.remove("busy");
+      $("#refresh").setAttribute("aria-busy", "false");
+    }
   }
 }
 function change() {
@@ -250,27 +302,42 @@ function change() {
   $("#custom").hidden = value("period") !== "custom";
   refresh();
 }
+function setSaved(enabled) {
+  onlySaved = enabled;
+  $("#saved").setAttribute("aria-pressed", String(enabled));
+}
 function reset() {
+  setSaved(false);
   for (const el of $$("#filters input,#filters select,#custom input,#period"))
     el.value = "";
   change();
 }
 function navigate() {
-  const link = $$("nav a").find((a) => a.hash === location.hash) || $("nav a");
+  const [hash, query] = location.hash.split("?");
+  const link = $$("nav a").find((a) => a.hash === hash) || $("nav a");
+  focused = hash === "#traces" && new URLSearchParams(query).get("run");
+  document.body.classList.toggle("focused", !!focused);
+  $("#watch").hidden = true;
+  $("#watch").replaceChildren();
+  $("#start").hidden = true;
+  if ($("dialog").open) $("dialog").close();
   view = link.hash.slice(1);
   document.body.dataset.view = view;
   $$("nav a").forEach((a) =>
     a.setAttribute("aria-current", a === link ? "page" : "false"),
   );
   $("h1").textContent = link.textContent.trim();
-  $("#filters").hidden = view !== "traces";
-  if (view !== "traces") {
+  $("#filters").hidden = view !== "traces" || !!focused;
+  if (view !== "traces" || focused) {
+    setSaved(false);
+    $$("#advanced input").forEach((el) => (el.value = ""));
     $("#name").value = $("#status").value = $("#model").value = "";
     modelOptions = null;
     selected.clear();
   }
   $("#content").hidden = true;
-  $("#message").hidden = true;
+  $("#message").textContent = "Loading traces…";
+  $("#message").hidden = false;
   change();
 }
 $("#prev").onclick = () => {
@@ -289,14 +356,53 @@ $("#refresh").onclick = () => {
   refresh();
 };
 $("#reset").onclick = reset;
-$("#name").oninput = () => {
-  request?.abort();
-  clearTimeout(timer);
-  $("#export").disabled = true;
-  timer = setTimeout(change, 200);
+$("#more").onclick = () => {
+  const panel = $("#advanced");
+  panel.hidden = !panel.hidden;
+  $("#more").setAttribute("aria-expanded", String(!panel.hidden));
 };
+$("#saved").onclick = () => {
+  setSaved(!onlySaved);
+  change();
+};
+document.addEventListener("bookmarks", () => {
+  if (onlySaved) change();
+  else
+    $$("#runs .bookmark").forEach((button) =>
+      bookmark(button, button.dataset.id, true),
+    );
+});
+document.addEventListener("keydown", (e) => {
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.target.closest("input,select,textarea,dialog,[contenteditable]")
+  )
+    return;
+  if (e.key === "/") {
+    e.preventDefault();
+    if (view !== "traces" || focused) {
+      window.addEventListener("hashchange", () => $("#name").focus(), {
+        once: true,
+      });
+      location.hash = "traces";
+    } else $("#name").focus();
+  }
+  if (e.key === "?") $("#guide").click();
+});
+$$("#name,#advanced input").forEach(
+  (input) =>
+    (input.oninput = () => {
+      request?.abort();
+      clearTimeout(timer);
+      $("#export").disabled = true;
+      timer = setTimeout(change, 200);
+    }),
+);
 $$("#period,#group,#filters select,#custom input").forEach(
   (el) => (el.onchange = change),
 );
+liveUpdates(() => refresh(true));
 window.onhashchange = navigate;
 navigate();

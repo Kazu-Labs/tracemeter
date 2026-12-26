@@ -51,7 +51,12 @@
     </header>
     <main class="wrap">
       <div class="toolbar">
-        <h1>Overview</h1>
+        <div class="page-title">
+          <h1>Overview</h1>
+          <button id="live" aria-pressed="true" title="Pause automatic updates">
+            Live
+          </button>
+        </div>
         <div class="actions">
           <label class="control"
             ><i data-icon="calendar"></i
@@ -74,6 +79,7 @@
           </button>
         </div>
       </div>
+      <small id="connection" role="status" hidden></small>
       <div id="budgetStatus" role="status" hidden></div>
       <div id="custom" hidden>
         <label>From <input type="datetime-local" id="after" /></label>
@@ -87,6 +93,8 @@
             id="name"
             placeholder="Search trace or step names"
             aria-label="Search trace or step names"
+            aria-keyshortcuts="/"
+            title="Press / to search"
         /></label>
         <label class="control"
           ><select id="model" aria-label="Model">
@@ -100,8 +108,57 @@
             <option value="error">Error</option></select
           ><i data-icon="down"></i
         ></label>
+        <button id="more" aria-controls="advanced" aria-expanded="false">
+          Filters
+        </button>
+        <button id="saved" aria-pressed="false" title="Show saved traces">
+          <i data-icon="bookmark"></i>Saved
+        </button>
         <button class="plain" id="reset">Reset</button>
+        <div id="advanced" hidden>
+          <label
+            >Error message<input
+              id="error"
+              type="search"
+              maxlength="512"
+              placeholder="e.g. timed out"
+          /></label>
+          <label
+            >Min. duration (ms)<input
+              id="min_ms"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0"
+          /></label>
+          <label
+            >Max. duration (ms)<input
+              id="max_ms"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Any"
+          /></label>
+          <label
+            >Min. cost ($)<input
+              id="min_cost"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0"
+          /></label>
+          <label
+            >Max. cost ($)<input
+              id="max_cost"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Any"
+          /></label>
+          <small>Cost filters include fully priced traces only.</small>
+        </div>
       </div>
+      <section class="card" id="watch" hidden></section>
       <section id="start" class="card" hidden></section>
       <div id="message" role="status">Loading traces…</div>
       <div id="content" hidden>
@@ -122,6 +179,7 @@
             hidden
           ></section>
           <small id="coverage" hidden></small>
+          <section class="card" id="tasks" aria-label="Cost per task"></section>
           <div class="analysis-grid">
             <section
               id="simulator"
@@ -139,7 +197,7 @@
         <div id="charts">
           <section class="card">
             <div class="heading">
-              <h2>Activity</h2>
+              <h2>Activity <small>Daily · UTC</small></h2>
               <div id="series" role="group" aria-label="Chart metric">
                 <button data-key="total_cost_usd">Cost</button
                 ><button data-key="trace_count">Traces</button

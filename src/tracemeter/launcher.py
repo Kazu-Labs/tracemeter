@@ -11,6 +11,7 @@ from functools import wraps
 from importlib.machinery import PathFinder
 from pathlib import Path
 
+from tracemeter.browser import DashboardError, run_dashboard
 from tracemeter.projects import add_database, database
 from tracemeter.run_summary import summarize
 from tracemeter import instrument_anthropic, instrument_litellm, instrument_openai, span
@@ -24,6 +25,13 @@ def add_command(subparsers):
         epilog="Examples: tracemeter run app.py --verbose | tracemeter run --name eval python -m myapp",
     )
     add_database(parser)
+    parser.add_argument(
+        "--open", action="store_true", help="Watch this run in the local dashboard until Ctrl+C"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8765, help="Dashboard port with --open (0 selects a free port)"
+    )
+    parser.set_defaults(host="127.0.0.1")
     parser.add_argument(
         "--summary",
         action=argparse.BooleanOptionalAction,
@@ -128,16 +136,31 @@ def _run(args):
     if not args.module and not Path(argv[0]).is_file():
         print(f"Python script not found: {argv[0]}", file=sys.stderr)
         return 2
-    if args.db or args.project:
-        os.environ["TRACEMETER_DB_PATH"] = str(database(args).resolve())
+    path = database(args).resolve()
+    if args.open or args.db or args.project:
+        os.environ["TRACEMETER_DB_PATH"] = str(path)
+    if not args.open:
+        return _execute(args, argv)
+    args.name = args.name or (argv[0] if args.module else Path(argv[0]).stem)
+    try:
+        with run_dashboard(path, args.project, args.port) as focus:
+            return _execute(args, argv, focus)
+    except DashboardError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
+
+def _execute(args, argv, focus=None):
     # This is the console entry point. Only the launched interpreter changes.
     sys.argv = argv
     sys.path.insert(0, str(Path.cwd() if args.module else Path(argv[0]).resolve().parent))
     _install(args.provider)
     show = args.summary if args.summary is not None else bool(sys.stderr and sys.stderr.isatty())
     summary = summarize(args) if show else nullcontext()
-    with summary, span(args.name) if args.name else nullcontext():
+    group = span(args.name) if args.name else nullcontext()
+    with summary, group as root:
+        if focus:
+            focus(root)
         try:
             if args.module:
                 runpy.run_module(argv[0], run_name="__main__", alter_sys=True)

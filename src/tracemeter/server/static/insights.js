@@ -123,11 +123,7 @@ function simulator({ sources, rates, skipped }) {
       const raw = volume.value.trim();
       const monthly = raw !== "";
       const calls = monthly ? Number(raw.replaceAll(",", "")) : src.calls;
-      const invalid =
-        monthly &&
-        (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(raw) ||
-          calls < 1 ||
-          calls > 1e9);
+      const invalid = monthly && !validVolume(raw);
       volume.setAttribute("aria-invalid", String(invalid));
       if (invalid) {
         result.textContent =
@@ -260,10 +256,28 @@ function compareGroups({ pipelines }) {
   load();
 }
 export function renderInsights(data, showTraces) {
+  const previous = [
+    ...document.querySelectorAll("#insights select, #insights input"),
+  ].map((el) => [el.id, el.selectedOptions?.[0]?.text ?? el.value]);
   findings(data, showTraces);
+  taskCost(data.pipelines);
   const preview = simulator(data);
   advice(data.recommendations, preview, showTraces);
   compareGroups(data);
+  for (const [id, value] of previous) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.options) {
+      const index = [...el.options].findIndex((o) => o.text === value);
+      if (index >= 0 && el.selectedIndex !== index) {
+        el.selectedIndex = index;
+        el.dispatchEvent(new Event("change"));
+      }
+    } else {
+      el.value = value;
+      el.dispatchEvent(new Event("input"));
+    }
+  }
 }
 
 function recommendation(item) {
@@ -337,4 +351,59 @@ function advice(items, preview, showTraces) {
     }
   }
   show(0);
+}
+
+function taskCost(pipelines) {
+  const box = $("#tasks");
+  box.innerHTML = `<h2>Cost per task</h2>
+  <div class="task-line">${field("task", "Task (trace name)")}
+   <label class="analysis-field">Expected runs<input id="volume" type="text" inputmode="numeric" value="10,000" autocomplete="off"></label>
+   <div id="projection" role="status"></div></div>
+   <small id="sample"></small>`;
+  const task = $("#task"),
+    volume = $("#volume");
+  options(
+    task,
+    pipelines.map((row) => row.name),
+    Math.max(
+      0,
+      pipelines.findIndex((row) => row.priced > 0),
+    ),
+  );
+  function calculate() {
+    const { avg_cost: avg, priced, runs } = pipelines[task.selectedIndex];
+    const raw = volume.value.trim(),
+      n = Number(raw.replaceAll(",", ""));
+    const valid = validVolume(raw);
+    volume.setAttribute("aria-invalid", String(!valid));
+    $("#sample").textContent =
+      `Uses ${count(priced)} of ${plural(runs, "run")} with complete pricing, including failures. Assumes similar usage and rates.`;
+    const out = $("#projection");
+    if (!valid) {
+      out.textContent = "Enter 1 to 1,000,000,000 runs.";
+      return;
+    }
+    if (!priced) {
+      out.textContent = "No fully priced runs. Check your model rates.";
+      return;
+    }
+    out.innerHTML = [
+      [1, "Average"],
+      [1000, "Per 1,000"],
+      [n, "For " + count(n)],
+    ]
+      .map(
+        ([scale, title]) =>
+          `<div><small>${title}</small><strong>${money(avg * scale)}</strong></div>`,
+      )
+      .join("");
+  }
+  task.onchange = volume.oninput = calculate;
+  calculate();
+}
+function validVolume(raw) {
+  const n = Number(raw.replaceAll(",", ""));
+  return (
+    /^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(raw) && n >= 1 && n <= 1e9
+  );
 }

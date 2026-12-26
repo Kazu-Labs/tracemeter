@@ -11,14 +11,17 @@ let days = [];
 const dayMs = 86400000;
 // Keep actual spacing between active days, including gaps in long histories.
 function series(rows) {
-  const points = rows.filter((r) => r.day).map((r) => ({ ...r, time: Date.parse(r.day) }));
+  const points = rows
+    .filter((r) => r.day)
+    .map((r) => ({ ...r, time: Date.parse(r.day) }));
   const result = [];
   for (const point of points) {
     const previous = result.at(-1);
     if (previous && point.time - previous.time > dayMs) {
       const gap = { total_cost_usd: 0, trace_count: 0, error_trace_count: 0 };
       result.push({ ...gap, time: previous.time + dayMs });
-      if (point.time - previous.time > 2 * dayMs) result.push({ ...gap, time: point.time - dayMs });
+      if (point.time - previous.time > 2 * dayMs)
+        result.push({ ...gap, time: point.time - dayMs });
     }
     result.push(point);
   }
@@ -38,7 +41,9 @@ function coordinates(field, w, h, max) {
 }
 function line(points, h, id, color) {
   if (!points.length) return "";
-  const path = points.map(({ x, y }, i) => (i ? "L" : "M") + x + "," + y).join(" ");
+  const path = points
+    .map(({ x, y }, i) => (i ? "L" : "M") + x + "," + y)
+    .join(" ");
   return `<defs><linearGradient id="${id}" x2="0" y2="1">
  <stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity=".01"/></linearGradient></defs>
  <path fill="url(#${id})" d="${path} V${h} H${points[0].x}Z"/>
@@ -64,12 +69,19 @@ export function summary(stats) {
       : "USD",
     count(stats.span_count) + " spans",
     "Per trace",
-    ((100 * stats.error_trace_count) / stats.trace_count).toFixed(1) + "% of traces",
+    ((100 * stats.error_trace_count) / stats.trace_count).toFixed(1) +
+      "% of traces",
+  ];
+  const help = [
+    "Estimated spend in USD. Calls with missing prices are excluded.",
+    "A trace is one run. Each recorded step in the run is a span.",
+    "Average time from the first step starting to the last step finishing.",
+    "Runs with at least one failed step. Each run counts once.",
   ];
   $("#metrics").innerHTML = metrics
     .map(
       ([field, title, symbol, format, color], i) => `
- <article class="card"><div>${icon(symbol)}${title}</div>
+ <article class="card"><div>${icon(symbol)}${title}<button class="hint plain" aria-label="About ${title}" aria-describedby="metric-${i}">?</button><span role="tooltip" id="metric-${i}">${help[i]}</span></div>
  <strong>${field === "total_cost_usd" ? headline : format(stats[field])}</strong>
  <small>${notes[i]}</small>${days.length ? spark(field, color) : ""}</article>`,
     )
@@ -77,7 +89,8 @@ export function summary(stats) {
 }
 function plot() {
   const box = $("#plot");
-  const w = box.clientWidth - 66;
+  const margin = key === "total_cost_usd" ? 84 : 66;
+  const w = box.clientWidth - margin;
   if (w < 1 || !days.length) return;
   const h = 164;
   const [, title, , format, color] = metrics.find((m) => m[0] === key);
@@ -87,7 +100,7 @@ function plot() {
   const peak = days.reduce((max, d) => Math.max(max, d[key] || 0), 0);
   const unit = peak ? 10 ** (Math.floor(Math.log10(peak / 4)) - 1) : 1;
   const step =
-    key === "trace_count"
+    key === "trace_count" || key === "error_trace_count"
       ? Math.max(1, Math.ceil(peak / 4))
       : Math.ceil(peak / 4 / unit) * unit || 0.01;
   const points = coordinates(key, w, h, 4 * step);
@@ -96,7 +109,11 @@ function plot() {
     return;
   }
   const label = (time) =>
-    new Date(time).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+    new Date(time).toLocaleDateString("en-US", {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+    });
   const grid = Array.from(
     { length: 5 },
     (_, i) =>
@@ -106,10 +123,12 @@ function plot() {
   const start = days[0].time,
     range = days.at(-1).time - start;
   const dates = Array.from({ length: range ? ticks + 1 : 1 }, (_, i) => {
-    const ratio = range ? (Math.round(((range / dayMs) * i) / ticks) * dayMs) / range : 0.5;
+    const ratio = range
+      ? (Math.round(((range / dayMs) * i) / ticks) * dayMs) / range
+      : 0.5;
     return `<text x="${w * ratio}" y="${h + 26}" text-anchor="${i === ticks ? "end" : ratio ? "middle" : "start"}">${label(start + Math.round((range / dayMs) * ratio) * dayMs)}</text>`;
   }).join("");
-  box.innerHTML = `<svg viewBox="-57 -10 ${w + 66} ${h + 46}" role="img" tabindex="0" aria-label="Daily ${title} in UTC. Use the arrow keys for values.">
+  box.innerHTML = `<svg viewBox="${9 - margin} -10 ${w + margin} ${h + 46}" role="img" tabindex="0" aria-label="Daily ${title} in UTC. Use the arrow keys for values.">
  ${grid}${dates}${line(points, h, "area", color)}
  ${points.length < 45 ? points.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="3.3" fill="var(--card)" stroke="${color}" stroke-width="2"/>`).join("") : ""}
  <g id="cursor" visibility="hidden"><line y2="${h}" stroke="var(--muted)" stroke-dasharray="3 3"/><circle fill="${color}" r="5"/></g></svg>
@@ -124,13 +143,25 @@ function plot() {
     $("#cursor").setAttribute("transform", `translate(${p.x} 0)`);
     $("#cursor circle").setAttribute("cy", p.y);
     tip.hidden = false;
-    tip.textContent = new Date(p.time).toISOString().slice(0, 10) + " UTC · " + format(p.value);
+    tip.textContent =
+      new Date(p.time).toISOString().slice(0, 10) + " UTC · " + format(p.value);
     tip.style.left =
-      Math.max(0, Math.min(w + 66 - tip.offsetWidth, p.x + 57 - tip.offsetWidth / 2)) + "px";
+      Math.max(
+        0,
+        Math.min(
+          w + margin - tip.offsetWidth,
+          p.x + margin - 9 - tip.offsetWidth / 2,
+        ),
+      ) + "px";
   }
   svg.onpointermove = (e) => {
-    const x = e.clientX - svg.getBoundingClientRect().left - 57;
-    show(points.reduce((i, p, j) => (Math.abs(p.x - x) < Math.abs(points[i].x - x) ? j : i), 0));
+    const x = e.clientX - svg.getBoundingClientRect().left - margin + 9;
+    show(
+      points.reduce(
+        (i, p, j) => (Math.abs(p.x - x) < Math.abs(points[i].x - x) ? j : i),
+        0,
+      ),
+    );
   };
   svg.onfocus = () => show(index);
   svg.onkeydown = (e) => {
@@ -156,7 +187,14 @@ new ResizeObserver(plot).observe($("#plot"));
 export function charts(models, select) {
   plot();
   const box = $("#distribution");
-  const palette = ["#e5764d", "#9081db", "#4bb59f", "#edb859", "#75a6dc", "#a4a49d"];
+  const palette = [
+    "#e5764d",
+    "#9081db",
+    "#4bb59f",
+    "#edb859",
+    "#75a6dc",
+    "#a4a49d",
+  ];
   const total = models.reduce((s, m) => s + m.cost_usd, 0);
   if (!models.length) {
     box.textContent = "No model calls recorded.";

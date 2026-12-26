@@ -92,7 +92,7 @@ class Measurements:
                         )
         else:
             yield "No model calls recorded. Check the client or use --provider litellm for LiteLLM."
-        if self.spans:
+        if self.spans and not args.open:
             command = "tracemeter serve --open"
             if args.project:
                 command += f" --project {args.project}"

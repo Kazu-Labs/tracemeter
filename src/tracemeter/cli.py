@@ -252,6 +252,12 @@ def build_parser() -> argparse.ArgumentParser:
     from tracemeter.launcher import add_command
     from tracemeter.reporting import add_commands
 
+    from tracemeter.doctor import diagnose
+
+    doctor = subparsers.add_parser("doctor", help="Check local setup without making API calls")
+    add_database(doctor)
+    doctor.add_argument("--json", action="store_true", help="Print machine-readable checks")
+    doctor.set_defaults(func=diagnose)
     add_command(subparsers)
     add_commands(subparsers)
     where = subparsers.add_parser("where", help="Print the default trace DB path")

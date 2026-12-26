@@ -4,10 +4,10 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 
 ## Quickstart
 
-Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
+Use Python 3.9+ in a virtual environment. For the v0.9.0 preview with synthetic data, run these commands at the repository root. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.8.0"
+python -m pip install ".[server]"
 python -m tracemeter demo --open
 ```
 
@@ -16,6 +16,8 @@ Choose **Compare models** to reprice recorded tokens. Enter a monthly call count
 Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http://127.0.0.1:8765. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
 
 ## Trace a Python script without edits
+
+Use `tracemeter doctor` to check Python, SDKs, database access, pricing and dashboard dependencies locally. Add `--json` for structured checks. Use `tracemeter run --open app.py` to group calls under the script name and open a live timeline. The dashboard stays open until Ctrl+C on success. On failure, reopen with `tracemeter serve --open`. Use `--port 0` to select a free port.
 
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 
@@ -46,6 +48,8 @@ with tracemeter.span("my_pipeline"):
 ```
 
 ## Dashboard
+
+Live updates check for changes every two seconds and can be paused. Press / to search Traces, then filter by model, status, error text, duration or cost. Cost ranges require full pricing. Saved traces stay in the browser for the same database and origin. Copied trace links require the same local server address and database. Insights shows cost per task and projected spend at a chosen run count using fully priced traces grouped by root name.
 
 Use Insights to find cost drivers, latency changes and failed runs, compare model groups or pipelines, and simulate a model switch at current rates with recorded token counts. Daily or monthly budgets show alerts in the open dashboard at 80% and 100% of known USD spend. Limits are local to this browser and database and never interrupt calls.
 

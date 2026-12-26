@@ -126,3 +126,35 @@ def test_no_provider_required(tmp_path):
     assert not (tmp_path / "test.db").exists()
     assert launch(tmp_path, "missing.py").returncode == 2
     assert launch(tmp_path).returncode == 2
+
+
+def test_open_checks_port_before_running(tmp_path):
+    import socket
+
+    pytest.importorskip("uvicorn")
+    pytest.importorskip("fastapi")
+    (tmp_path / "job.py").write_text("raise Exception('executed')")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        result = launch(tmp_path, "--open", "--port", str(sock.getsockname()[1]), "job.py")
+    assert result.returncode == 1
+    assert "--port 0" in result.stderr and "executed" not in result.stderr
+
+
+def test_open_focus_and_propagate_failure(tmp_path, monkeypatch):
+    pytest.importorskip("uvicorn")
+    pytest.importorskip("fastapi")
+    monkeypatch.setenv("BROWSER", f"{sys.executable} -c pass %s")
+    (tmp_path / "job.py").write_text("""
+import tracemeter as tm
+with tm.span("step"):
+    pass
+raise SystemExit(17)
+""")
+    result = launch(tmp_path, "--open", "--port", "0", "job.py")
+    assert result.returncode == 17
+    child, root = spans(tmp_path)
+    assert root["status"] == "error" and root["name"] == "job"
+    assert child["parent_span_id"] == root["span_id"]
+    assert "#traces?run=" + root["trace_id"] in result.stderr

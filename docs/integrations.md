@@ -1,18 +1,19 @@
 # TraceMeter integrations
 
-[Start with the local demo](../README.md#try-the-dashboard) or connect an existing application below. Use the same Python environment and database for your app and `tracemeter serve`. Run the dashboard in a separate terminal, then refresh it after recording a trace. Model requests use your provider account and may incur charges.
+[Start with the local demo](../README.md#try-the-dashboard) or connect an existing application below. Use the same Python environment and database for your app and `tracemeter serve`. The dashboard updates as completed steps arrive. Model requests use your provider account and may incur charges.
 
 ## Run without code changes
 
-Install `python -m pip install --upgrade "tracemeter[server]>=0.8.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+From the v0.9.0 checkout, run `python -m pip install ".[server]"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
 
 | Existing command | With tracing |
 | --- | --- |
-| `python app.py --limit 5` | `tracemeter run app.py --limit 5` |
+| `python app.py --limit 5` | `tracemeter run --open app.py --limit 5` |
 | `python -m jobs.evaluate` | `tracemeter run -m jobs.evaluate` |
 | `python batch.py` | `tracemeter run --db batch.db --name batch -- python batch.py` |
 | `python router.py` using LiteLLM | `tracemeter run --provider litellm router.py` |
 
+- **Live dashboard.** `--open` starts a loopback server before running the program, adds a root named after the script or module unless you specify `--name`, and prints a local link. Use `--port 0` if port 8765 is busy. After success the server stays up until Ctrl+C. A failing command exits immediately with its original status. Reopen with `tracemeter serve --open` and the same project or database.
 - **What gets traced.** The default wraps new OpenAI and Anthropic clients when the SDK is imported. It covers Chat Completions, Responses, embeddings and Anthropic Messages through their supported `create` methods. Async and streaming calls use the same wrappers as manual instrumentation. Use `--provider openai` or `--provider anthropic` to narrow collection.
 - **LiteLLM.** Select `--provider litellm` to trace `completion` and `acompletion` at the router. This disables automatic wrapping of the underlying SDK clients to avoid double counting.
 - **Grouping.** By default, each standalone model call appears as a separate trace. Use `--name` for a finite job to group calls under one timed root. That root includes startup and other Python work. Existing explicit spans keep their nesting.

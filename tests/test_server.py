@@ -255,12 +255,16 @@ def test_budget_utc_boundaries(tmp_path, monkeypatch):
     c = TestClient(create_app(store=store))
     day = datetime(2025, 2, 2, tzinfo=timezone.utc).timestamp()
     for i, offset in enumerate([-86401, -86400, 0, 50000]):
-        store.write_span(Span("run", str(i), start_time=day + offset,
-                              attributes={"tracemeter.cost.usd": i + 1}))
-    store.write_span(Span("unknown", "u", start_time=day,
-                          attributes={"tracemeter.cost.unknown": True}))
+        store.write_span(
+            Span("run", str(i), start_time=day + offset, attributes={"tracemeter.cost.usd": i + 1})
+        )
+    store.write_span(
+        Span("unknown", "u", start_time=day, attributes={"tracemeter.cost.unknown": True})
+    )
     assert c.get("/api/budget?period=daily").json() == {
-        "spent": 3, "unknown": 1, "since": "2025-02-02T00:00:00+00:00",
+        "spent": 3,
+        "unknown": 1,
+        "since": "2025-02-02T00:00:00+00:00",
     }
     assert c.get("/api/budget?period=monthly").json()["spent"] == 5
     assert c.get("/api/budget?period=weekly").status_code == 422
@@ -301,3 +305,101 @@ def test_project_scopes_budget_and_setup(tmp_path):
     assert 'data-custom-db="false"' in pages[0]
     assert str(tmp_path) not in pages[0]
     assert len({html.split('data-budget-scope="')[1].split('"')[0] for html in pages}) == 2
+
+
+def test_live_revision_tracks_local_and_external_commits(client):
+    c, _ = client
+    store = c.app.state.store
+
+    def revision():
+        return c.get("/api/changes").json()["revision"]
+
+    before = revision()
+    assert before == revision()
+    with Tracer(store=store).span("first"):
+        pass
+    local = revision()
+    assert local != before
+    other = SqliteStore(store.db_path)
+    try:
+        with Tracer(store=other).span("second"):
+            pass
+    finally:
+        other.close()
+    assert revision() != local
+
+
+def test_whole_trace_filters_across_views(client):
+    import json
+    from tracemeter.tracer import Span
+
+    c, _ = client
+    store = c.app.state.store
+    root = Span("checkout", "match", start_time=1, end_time=3)
+    store.write_span(root)
+    for name, price in (("step1", 0.1), ("step2", 0.2)):
+        child = Span(name, "match", parent_span_id=root.span_id, start_time=2, end_time=2.1)
+        child.set_attribute("gen_ai.request.model", "test-model")
+        child.set_attribute("tracemeter.cost.usd", price)
+        if name == "step2":
+            child.record_exception(ValueError("Timeout at 50%"))
+        store.write_span(child)
+    params = dict(
+        name="step1",
+        error="TIMEOUT at 50%",
+        status="error",
+        model="test-model",
+        min_ms=2000,
+        max_ms=2000,
+        min_cost=0.3,
+        max_cost=0.3,
+        ids=json.dumps(["match"]),
+    )
+    assert c.get("/api/traces", params=params).json()[0]["name"] == "checkout"
+    assert c.get("/api/stats", params=params).json()["span_count"] == 3
+    assert c.get("/api/insights", params=params).json()["pipelines"][0][
+        "avg_cost"
+    ] == pytest.approx(0.3)
+    assert c.get("/api/cost_summary", params=params).json()[0]["call_count"] == 2
+    assert len(c.get("/api/export", params=params).json()) == 3
+    for filters in (
+        {"min_ms": 2001},
+        {"max_ms": 1999},
+        {"max_cost": 0.29},
+        {"min_cost": 0.31},
+        {"error": "%' OR 1=1 --"},
+        {"ids": "[]"},
+    ):
+        assert c.get("/api/traces", params={"name": "checkout", **filters}).json() == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"ids": "1"},
+        {"ids": "["},
+        {"ids": "[1]"},
+        {"min_ms": -1},
+        {"min_cost": "inf"},
+        {"max_ms": "nan"},
+        {"min_cost": 2, "max_cost": 1},
+        {"min_ms": 20, "max_ms": 1},
+    ],
+)
+def test_reject_bad_filters(client, params):
+    c, _ = client
+    assert c.get("/api/traces", params=params).status_code == 422
+
+
+def test_unpriced_runs_excluded_from_ranges_and_task_average(client):
+    c, _ = client
+    tracer = Tracer(store=c.app.state.store)
+    for attrs in ({"tracemeter.cost.unknown": True}, {"gen_ai.request.model": "unpriced"}):
+        with tracer.span("pipeline"):
+            with tracer.span("other") as step:
+                step.set_attributes(attrs)
+    priced = c.get("/api/traces?min_cost=0").json()
+    assert len(priced) == 1
+    data = c.get("/api/insights").json()["pipelines"][0]
+    assert data["runs"] == 3 and data["priced"] == 1
+    assert data["avg_cost"] == priced[0]["total_cost_usd"]

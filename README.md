@@ -5,20 +5,20 @@
 
 **See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
 
-**Try 71 sample runs without an account or API key.** If you have [uv](https://docs.astral.sh/uv/), one command opens the local dashboard in your browser.
+**Try 71 sample runs without an account or API key.** This checkout previews v0.9.0. From the repository root, use [uv](https://docs.astral.sh/uv/) to open the local dashboard.
 
 ```sh
-uvx --from "tracemeter[server]>=0.8.0" tracemeter demo --open
+uv run --extra server tracemeter demo --open
 ```
 
-**Using pip?** Run these commands in a Python 3.9+ virtual environment.
+**Using pip?** Run these commands from the repository root in a Python 3.9+ virtual environment.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.8.0"
+python -m pip install ".[server]"
 python -m tracemeter demo --open
 ```
 
-Choose **Compare models** and then **See estimate**. When you're ready, choose **Trace your app**. Omit `--open` to copy the local URL yourself. If you tried the demo with uvx, install TraceMeter in your app environment before tracing your own script.
+Choose **Compare models** and then **See estimate**. Choose **Trace your app** when you’re ready to try your own script. Omit `--open` to copy the local URL yourself.
 
 [Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -41,6 +41,7 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 
 | Question | Where to look |
 | --- | --- |
+| What will my next 10,000 runs cost? | **Insights → Cost per task** shows the average and cost per 1,000 runs. Pick a trace name and change **Expected runs**. The estimate uses fully priced runs, including failures, and assumes similar usage and rates. |
 | What changed over time? | **Overview** shows daily cost, traces, and latency. In **Insights**, a pipeline with just one model group compares earlier and recent runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
 | Which step costs the most? | In **Costs**, choose By step. To compare two specific runs, check both in **Traces** and select **Compare**. |
@@ -50,18 +51,23 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Stop the demo with Ctrl+C, then run your existing script through TraceMeter. Your script makes its usual provider calls, which may incur charges.
 
 ```sh
-tracemeter run --name first_run app.py
-tracemeter serve --open
+tracemeter run --open app.py
 ```
 
-In a terminal, **run** prints elapsed time, model calls, tokens, failures and known spend to stderr. Unknown prices stay separate. Use `--summary` before the script to force output in a log or `--no-summary` for silence. By default, redirected stderr stays quiet. Your script keeps its stdout and exit code.
+The browser opens on this run. **Live** checks for changes every two seconds and shows steps as they finish. Click **Live** to pause and **Paused** to resume. After a successful run, press Ctrl+C to close the server. If the script fails, the command exits with the script’s error. Use `tracemeter serve --open` to inspect the recorded failure.
+
+- **Group related work.** With `--open`, the script or module name identifies the task. Use `tracemeter run --open --name reply app.py` for a more specific name.
+- **Find a run.** Press `/` to search by trace or step name. Select a model or status, then use **Filters** for error text, duration in milliseconds or cost in USD. Cost ranges exclude traces with unpriced calls. Exports keep every step of each matching trace.
+- **Come back later.** Open a trace and choose **Save** or **Copy local link**. Use **Saved** in Traces to revisit up to 100 bookmarks per database in this browser. Local links require a running dashboard with the same database, host and port. They contain a trace ID and grant no access on their own.
+
+For scripts and CI, omit `--open` to finish immediately. In a terminal, **run** prints elapsed time, model calls, tokens, failures and known spend to stderr. Unknown prices stay separate. Use `--summary` before the script to force output in a log or `--no-summary` for silence. By default, redirected stderr stays quiet. Your script keeps its stdout and exit code.
 
 Use `tracemeter run --name orders python -m my_app` to group calls under one run. Arguments after the script or module go to your program. For LiteLLM, use `tracemeter run --provider litellm app.py`. [Launcher details](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#run-without-code-changes) cover supported clients and process boundaries.
 
 **Try it without an API key.** Save [offline.py](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/examples/offline.py) in an empty directory. It uses the OpenAI SDK with a simulated local reply and synthetic usage. Run these commands there, then open `tracemeter.html` in your browser.
 
 ```sh
-python -m pip install --upgrade "tracemeter[openai]>=0.8.0"
+python -m pip install "openai>=1.66.0"
 tracemeter run --db run.db --name orders offline.py
 tracemeter check --db run.db --max-cost 0.01
 tracemeter report --db run.db
@@ -109,7 +115,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.8.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install ".[server,openai]"` from this checkout and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -187,11 +193,13 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 ## Troubleshooting
 
+Run `tracemeter doctor` in your app environment to check Python, installed SDKs, database access, pricing and dashboard dependencies. Add `--project support` or `--db run.db` to check a specific database. The checks work offline and make no model calls. Use `--json` for automation. An unavailable database or invalid price table returns exit code 1. Missing optional packages include install instructions.
+
 | Symptom | What to check |
 | --- | --- |
-| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Repeat the upgrade command above if the version is below 0.8.0. |
+| Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Install from this checkout for the v0.9.0 preview. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
-| Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
+| Port 8765 is busy | Use `tracemeter run --open --port 0 app.py` to select a free port, or choose a fixed port with `--port 8766`. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |
 | Price download failed | Check HTTPS access to `raw.githubusercontent.com`. Retry `prices enable` if the initial setup failed, or `prices refresh` if already enabled. |
 

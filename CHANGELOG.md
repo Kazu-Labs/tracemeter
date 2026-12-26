@@ -2,6 +2,15 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.9.0] - Unreleased
+
+- Open a live timeline of a single Python script or module with `tracemeter run --open app.py`. The server listens on loopback and accepts `--port 0` for a free port.
+- The dashboard checks for local changes every two seconds. Pause updates or resume without losing your filters.
+- Estimate the cost per task, per 1,000 runs and at a chosen volume in Insights. Only fully priced runs contribute to the average.
+- Check the current interpreter, SDKs, database, price table and dashboard dependencies offline with `tracemeter doctor` or `tracemeter doctor --json`.
+- Filter whole traces by error message, duration and cost. Bookmark traces in your browser or copy a local link to the timeline.
+- Inspect the slowest model call and failed steps at a glance. Press `/` to search and `?` to open the guide.
+
 ## [0.8.0] - Unreleased
 
 - `run` prints a summary on interactive stderr. Use `--summary` or `--no-summary` before the script to override the default.

@@ -1,4 +1,5 @@
 import { $, esc, money, ms, date, latency, get } from "./ui.js";
+import { traceActions } from "./bookmarks.js";
 const dialog = $("dialog");
 const body = $("#body");
 let request;
@@ -26,32 +27,61 @@ dialog.onclick = (e) => {
 async function load(title, path, params, render) {
   open(title, "Loading…", true);
   request = new AbortController();
+  const { signal } = request;
   try {
-    const data = await get(path, params, request.signal);
+    const data = await get(path, params, signal);
+    if (signal.aborted) return;
     body.innerHTML = render(data);
+    if (data.trace_id) traceActions(body, data.trace_id);
   } catch (e) {
     if (e.name !== "AbortError") body.textContent = e.message;
   }
 }
-function waterfall({ trace_id, spans }) {
+export function waterfall({ trace_id, spans }) {
   const start = Math.min(...spans.map((s) => s.start_time));
   const end = Math.max(...spans.map((s) => s.end_time ?? s.start_time));
   const duration = end - start;
-  const total = spans.reduce((sum, s) => sum + Number(s.attributes["tracemeter.cost.usd"] || 0), 0);
-  const unknown = spans.filter((s) => s.attributes["tracemeter.cost.unknown"]).length;
+  const total = spans.reduce(
+    (sum, s) => sum + Number(s.attributes["tracemeter.cost.usd"] || 0),
+    0,
+  );
+  const unknown = spans.filter(
+    (s) => s.attributes["tracemeter.cost.unknown"],
+  ).length;
   const parents = new Map(spans.map((s) => [s.span_id, s.parent_span_id]));
-  return `<p>${esc(trace_id)} · ${date(start)} · ${spans.length} spans · ${ms(duration * 1000)} · ${money(total)} ${unknown ? " + " + unknown + " unpriced" : ""}</p>
+  const calls = spans.filter(
+    ({ attributes: a }) =>
+      a["gen_ai.request.model"] || a["gen_ai.response.model"],
+  );
+  const slowest = calls.reduce(
+    (slow, s) => (!slow || latency(s) > latency(slow) ? s : slow),
+    null,
+  );
+  const failures = spans.filter((s) => s.status === "error").length;
+  const cost =
+    unknown && !total
+      ? "Unpriced"
+      : money(total) + (unknown ? " + unpriced" : "");
+  return `<div class="run-numbers">
+  <div><small>Known cost</small><strong>${cost}</strong></div>
+  <div><small>Model calls</small><strong>${calls.length}</strong></div>
+  <div><small>Slowest call</small><strong>${slowest ? ms(latency(slowest)) : "—"}</strong></div>
+  <div><small>Failed steps</small><strong class="${failures ? "bad" : ""}">${failures}</strong></div>
+  </div>
+  <small>${date(start)} · ${spans.length} ${spans.length === 1 ? "step" : "steps"} · ${ms(duration * 1000)} · ${esc(trace_id)}</small>
  <h3>Timeline</h3><p>Expand a step to inspect its attributes.</p>${spans
    .map((s) => {
      const attrs = s.attributes;
-     const model = attrs["gen_ai.request.model"] || attrs["gen_ai.response.model"] || "";
+     const model =
+       attrs["gen_ai.request.model"] || attrs["gen_ai.response.model"] || "";
      const cost = attrs["tracemeter.cost.unknown"]
        ? "Unpriced"
        : money(attrs["tracemeter.cost.usd"]);
      const left = duration ? ((s.start_time - start) / duration) * 100 : 0;
      const width = duration ? (latency(s) / 1000 / duration) * 100 : 0;
      let depth = 0;
-     for (let id = s.parent_span_id; id && depth < 5; id = parents.get(id)) depth++;
+     for (let id = s.parent_span_id; id && depth < 5; id = parents.get(id))
+       depth++;
      return `<details class="${s.status === "error" ? "bad" : ""}"><summary>
   <span style="padding-left:${depth * 10}px">▸ ${esc(s.name)}<small>${esc(model)}</small></span>
   <span class="track"><b style="left:${left}%;width:${width}%"></b></span>
@@ -69,18 +99,24 @@ function delta(value, fmt) {
   return (value > 0 ? "+" : value < 0 ? "−" : "") + fmt(Math.abs(value));
 }
 export function compare([a, b]) {
-  load("Compare traces", "compare", { trace_a: a.trace_id, trace_b: b.trace_id }, (data) => {
-    const header = "<tr><th>Step</th><th>A</th><th>B</th><th>Change (B − A)</th></tr>";
-    function table(field, format) {
-      const row = (name, x, y, d) =>
-        `<tr><td>${esc(name)}</td><td>${format(x)}</td><td>${format(y)}</td><td>${delta(d, format)}</td></tr>`;
-      return `<div class="scroll"><table><thead>${header}</thead><tbody>
+  load(
+    "Compare traces",
+    "compare",
+    { trace_a: a.trace_id, trace_b: b.trace_id },
+    (data) => {
+      const header =
+        "<tr><th>Step</th><th>A</th><th>B</th><th>Change (B − A)</th></tr>";
+      function table(field, format) {
+        const row = (name, x, y, d) =>
+          `<tr><td>${esc(name)}</td><td>${format(x)}</td><td>${format(y)}</td><td>${delta(d, format)}</td></tr>`;
+        return `<div class="scroll"><table><thead>${header}</thead><tbody>
    ${row("Total", data.a[field], data.b[field], data.delta[field])}
    ${data.steps.map((s) => row(s.name + (s.only_in ? " (only " + s.only_in.toUpperCase() + ")" : ""), s["a_" + field], s["b_" + field], s["b_" + field] - s["a_" + field])).join("")}
    </tbody></table></div>`;
-    }
-    return `<p>A · ${esc(a.name)} · ${date(a.start_time)} · ${esc(a.trace_id)}<br>B · ${esc(b.name)} · ${date(b.start_time)} · ${esc(b.trace_id)}</p>
+      }
+      return `<p>A · ${esc(a.name)} · ${date(a.start_time)} · ${esc(a.trace_id)}<br>B · ${esc(b.name)} · ${date(b.start_time)} · ${esc(b.trace_id)}</p>
   <h3>Known cost</h3>${a.has_unknown_cost || b.has_unknown_cost ? '<p class="warn">Unpriced calls excluded. Cost changes may be incomplete.</p>' : ""}
   ${table("cost_usd", money)}<h3>Latency</h3>${table("latency_ms", ms)}`;
-  });
+    },
+  );
 }

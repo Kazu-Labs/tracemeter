@@ -9,7 +9,9 @@ const script = project
   ? `python -m tracemeter run --project ${project} --name first_run app.py`
   : custom
     ? 'python -m tracemeter run --db "PATH_TO_DB" --name first_run app.py'
-    : "python -m tracemeter run --name first_run app.py";
+    : demo
+      ? "python -m tracemeter run --open app.py"
+      : "python -m tracemeter run --name first_run app.py";
 
 function snippet(code) {
   return `<div class="snippet"><pre>${code}</pre><button type="button" class="copy">Copy</button></div>`;
@@ -43,14 +45,16 @@ function guide() {
   open(
     "Getting started",
     `
-    ${demo ? `<p>Stop the demo with Ctrl+C. If you used uvx, install TraceMeter in your app’s Python environment first.</p>${snippet('python -m pip install --upgrade "tracemeter[server]"')}` : ""}
+    ${demo ? `<p>Stop the demo with Ctrl+C. Install TraceMeter in your app’s Python environment if needed. For a source checkout, run this from its root.</p>${snippet('python -m pip install ".[server]"')}` : ""}
     <h3>Trace an existing script</h3>${record}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
-    ${demo ? "<h3>View your traces</h3>" + snippet("python -m tracemeter serve --open") + "<p>The dashboard opens with your recorded data.</p>" : ""}
+    <p>Run <code>tracemeter doctor</code> to check your setup. The dashboard stays open after a successful run. Press Ctrl+C to stop it.</p>
+    <details><summary>Explore the dashboard</summary><p>Press <code>/</code> to search traces and <code>?</code> for this guide. Open a trace to save it or copy its local link. Saved traces stay in this browser for the same database and port.</p>
+    <p>Live checks every two seconds. Updates wait while you inspect a dialog or expanded step. Choose Live to pause. In Insights, use Cost per task to estimate spend for a different volume.</p></details>
     ${custom ? "" : `<details><summary>Try a Python example without an API key</summary>${example}${demo ? "<p>Start the dashboard with <code>python -m tracemeter serve</code> after running the example.</p>" : ""}</details>`}
     <details><summary>Track separate projects</summary>
     <p>Replace <code>support</code> with a short lowercase name. Each project has its own local data and budget. Stop the running dashboard before starting another on the same port.</p>
-    ${snippet("tracemeter run --project support --name first_run app.py\ntracemeter serve --project support --open")}
+    ${snippet("tracemeter run --open --project support --name first_run app.py")}
     <p>Run <code>tracemeter projects</code> to compare spend across projects.</p></details>
     <details><summary>Check prices and budgets</summary>
     <p>Insights estimates a model switch. Budget tracks spending in this database. Unpriced calls are excluded from totals.</p>

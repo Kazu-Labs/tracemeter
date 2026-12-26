@@ -12,12 +12,13 @@ import csv
 import hashlib
 import io
 import json
+import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 try:
-    from fastapi import Depends, FastAPI, Query, Request
+    from fastapi import Depends, FastAPI, HTTPException, Query, Request
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 except ImportError as exc:  # pragma: no cover
@@ -39,7 +40,9 @@ from tracemeter.storage.sqlite_store import SqliteStore, default_db_path
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False, project: Optional[str] = None) -> "FastAPI":
+def create_app(
+    store: Optional[SqliteStore] = None, *, demo: bool = False, project: Optional[str] = None
+) -> "FastAPI":
     if project is not None:
         project_name(project)
     app = FastAPI(title="TraceMeter", docs_url="/api/docs")
@@ -53,10 +56,25 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False, proje
         # Scope browser settings to this database without exposing its path.
         path = str(app.state.store.db_path.resolve())
         key = "demo" if demo else hashlib.sha256(path.encode()).hexdigest()[:24]
-        custom = not demo and not project and app.state.store.db_path.resolve() != default_db_path().resolve()
+        custom = (
+            not demo
+            and not project
+            and app.state.store.db_path.resolve() != default_db_path().resolve()
+        )
         html = html.replace("BUDGET_SCOPE", key).replace("CUSTOM_DB", str(custom).lower())
         html = html.replace("PROJECT_NAME", project or "")
         return html.replace("Local DB", "Demo data" if demo else project or "Local DB")
+
+    instance = secrets.token_hex(8)
+    app.state.running = None
+
+    @app.get("/api/changes")
+    def changes():
+        return {
+            "instance": instance,
+            "revision": app.state.store.revision(),
+            "running": app.state.running,
+        }
 
     def trace_filters(
         name: Optional[str] = None,
@@ -64,8 +82,31 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False, proje
         start_after: Optional[float] = None,
         start_before: Optional[float] = None,
         status: Optional[str] = Query(default=None, pattern="^(ok|error)$"),
+        error: Optional[str] = Query(default=None, max_length=512),
+        ids: Optional[str] = Query(default=None, max_length=8192),
+        min_ms: Optional[float] = Query(default=None, ge=0, allow_inf_nan=False),
+        max_ms: Optional[float] = Query(default=None, ge=0, allow_inf_nan=False),
+        min_cost: Optional[float] = Query(default=None, ge=0, allow_inf_nan=False),
+        max_cost: Optional[float] = Query(default=None, ge=0, allow_inf_nan=False),
     ):
+        for low, high in ((min_ms, max_ms), (min_cost, max_cost)):
+            if low is not None and high is not None and low > high:
+                raise HTTPException(422, "Minimum must not exceed maximum")
+        trace_ids = None
+        if ids is not None:
+            try:
+                trace_ids = json.loads(ids)
+            except (ValueError, RecursionError):
+                raise HTTPException(422, "Invalid trace IDs") from None
+            if not isinstance(trace_ids, list) or not all(isinstance(i, str) for i in trace_ids):
+                raise HTTPException(422, "Expected a list of trace IDs")
         return dict(
+            trace_ids=trace_ids,
+            error=error,
+            min_ms=min_ms,
+            max_ms=max_ms,
+            min_cost=min_cost,
+            max_cost=max_cost,
             name_contains=name,
             model=model,
             start_after=start_after,

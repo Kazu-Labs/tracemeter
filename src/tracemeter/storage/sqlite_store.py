@@ -71,6 +71,11 @@ class SqliteStore:
                 cls._instances[key] = cls(path)
             return cls._instances[key]
 
+    def revision(self) -> tuple[int, int]:
+        """SQLite data_version tracks other connections. Count our own writes too."""
+        with self._lock:
+            return self._conn.execute("PRAGMA data_version").fetchone()[0], self._conn.total_changes
+
     def write_span(self, span: Any) -> None:
         with self._lock:
             self._conn.execute(
@@ -121,6 +126,12 @@ class SqliteStore:
         status: Optional[str] = None,
         *,
         totals: bool = True,
+        trace_ids: Optional[list[str]] = None,
+        error: Optional[str] = None,
+        min_ms: Optional[float] = None,
+        max_ms: Optional[float] = None,
+        min_cost: Optional[float] = None,
+        max_cost: Optional[float] = None,
     ) -> tuple[str, list[Any]]:
         """Match entire traces. A window tests the first span's start time.
 
@@ -128,9 +139,11 @@ class SqliteStore:
         siblings from the totals, waterfall, or exported data.
         """
         # Export and cost breakdowns only need matching IDs and start times.
+        duration_filter = min_ms is not None or max_ms is not None
+        cost_filter = min_cost is not None or max_cost is not None
         measures = (
             ""
-            if not totals
+            if not (totals or duration_filter or cost_filter)
             else """
                    , MAX(end_time) AS ended, COUNT(*) AS span_count,
                    SUM(COALESCE(json_extract(attributes, '$."tracemeter.cost.usd"'), 0)) AS cost,
@@ -139,12 +152,37 @@ class SqliteStore:
                      + COALESCE(json_extract(attributes, '$."gen_ai.usage.output_tokens"'), 0)) AS tokens
         """
         )
+        restrict = (
+            "WHERE trace_id IN (SELECT value FROM json_each(?))" if trace_ids is not None else ""
+        )
         query = f"""
             SELECT trace_id, MIN(start_time) AS started, SUM(status = 'error') AS error_count
                    {measures}
-            FROM spans GROUP BY trace_id HAVING 1=1
+            FROM spans {restrict} GROUP BY trace_id HAVING 1=1
         """
-        params: list[Any] = []
+        params: list[Any] = [json.dumps(trace_ids)] if trace_ids is not None else []
+        if error:
+            query += " AND MAX(instr(lower(error_message), lower(?))) > 0"
+            params.append(error)
+        if cost_filter:
+            # Imported spans may have model usage without an explicit unknown flag.
+            query += """ AND unknown = 0 AND MAX(
+                json_extract(attributes, '$."tracemeter.cost.usd"') IS NULL AND (
+                    COALESCE(json_extract(attributes, '$."gen_ai.request.model"'), '') != '' OR
+                    COALESCE(json_extract(attributes, '$."gen_ai.response.model"'), '') != '' OR
+                    COALESCE(json_extract(attributes, '$."gen_ai.usage.input_tokens"'), 0) > 0 OR
+                    COALESCE(json_extract(attributes, '$."gen_ai.usage.output_tokens"'), 0) > 0
+                )) = 0"""
+        for metric, low, high in (
+            ("ROUND((ended - started) * 1000, 3)", min_ms, max_ms),
+            ("ROUND(cost, 8)", min_cost, max_cost),
+        ):
+            if low is not None:
+                query += f" AND {metric} >= ?"
+                params.append(low)
+            if high is not None:
+                query += f" AND {metric} <= ?"
+                params.append(high)
         if name_contains:
             query += " AND MAX(instr(lower(name), lower(?))) > 0"
             params.append(name_contains)
@@ -178,8 +216,11 @@ class SqliteStore:
         limit: int = 100,
         offset: int = 0,
         status: Optional[str] = None,
+        **filters,
     ) -> list[dict[str, Any]]:
-        query, params = self._trace_query(name_contains, model, start_after, start_before, status)
+        query, params = self._trace_query(
+            name_contains, model, start_after, start_before, status, **filters
+        )
         rows = self._read(
             f"""
             WITH page AS ({query} ORDER BY started DESC, trace_id LIMIT ? OFFSET ?)
@@ -205,6 +246,7 @@ class SqliteStore:
         name_contains: Optional[str] = None,
         model: Optional[str] = None,
         status: Optional[str] = None,
+        **filters,
     ) -> list[dict[str, Any]]:
         groups = {
             "model": """COALESCE(NULLIF(json_extract(attributes, '$."gen_ai.request.model"'), ''),
@@ -214,7 +256,7 @@ class SqliteStore:
         }
         key = groups[group_by]
         query, params = self._trace_query(
-            name_contains, model, start_after, start_before, status, totals=False
+            name_contains, model, start_after, start_before, status, totals=False, **filters
         )
         rows = self._read(
             f"""
@@ -240,9 +282,12 @@ class SqliteStore:
         start_after: Optional[float] = None,
         start_before: Optional[float] = None,
         status: Optional[str] = None,
+        **filters,
     ) -> dict[str, Any]:
         """All matching traces and daily trend data, independent of pagination."""
-        query, params = self._trace_query(name_contains, model, start_after, start_before, status)
+        query, params = self._trace_query(
+            name_contains, model, start_after, start_before, status, **filters
+        )
         rows = self._read(
             f"""
             WITH matched AS ({query})
@@ -310,9 +355,10 @@ class SqliteStore:
         name_contains: Optional[str] = None,
         model: Optional[str] = None,
         status: Optional[str] = None,
+        **filters,
     ) -> list[dict[str, Any]]:
         query, params = self._trace_query(
-            name_contains, model, start_after, start_before, status, totals=False
+            name_contains, model, start_after, start_before, status, totals=False, **filters
         )
         rows = self._read(
             f"""
