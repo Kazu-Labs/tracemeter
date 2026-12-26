@@ -17,5 +17,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Test the README example with only the OpenAI extra
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m venv "$RUNNER_TEMP/offline"
+          source "$RUNNER_TEMP/offline/bin/activate"
+          python -m pip install ".[openai]"
+          tracemeter run --db "$RUNNER_TEMP/run.db" --name orders examples/offline.py
+          tracemeter check --db "$RUNNER_TEMP/run.db" --max-cost 0.01 --max-errors 0
+          tracemeter report --db "$RUNNER_TEMP/run.db" -o "$RUNNER_TEMP/summary.html"
       - run: pip install -e ".[dev,server]"
       - run: python -m pytest -q
