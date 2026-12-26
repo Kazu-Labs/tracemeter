@@ -5,7 +5,7 @@
 
 **Track LLM costs, latency, and failures locally.** Compare runs, estimate the cost of switching models, and set a spending alert. TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
 
-[Try the demo](#try-the-dashboard) · [Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+[Try the demo](#try-the-dashboard) · [Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ![TraceMeter compares 45 sample runs, estimates a 94% cost reduction for the same tokens on GPT-4o mini, and shows a monthly budget warning.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
@@ -16,7 +16,7 @@
 Use Python 3.9+ in a virtual environment. The same install command upgrades an existing dashboard.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.4.0"
+python -m pip install --upgrade "tracemeter[server]>=0.5.0"
 tracemeter demo
 ```
 
@@ -61,7 +61,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.4.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.5.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -87,6 +87,20 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 | MCP | Run `tracemeter mcp` from an MCP client to query your local traces. |
 
 [Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. For the Python library alone, install `tracemeter` without extras. The core has no required dependencies.
+
+## Check costs in CI and share results
+
+Use **Export → HTML report** for a [standalone summary](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/report.png) of the filtered runs. It opens offline, hides pipeline names, and omits raw traces.
+
+Try the same workflow in a terminal with new filenames. No API key required.
+
+```sh
+tracemeter demo --no-serve --db sample.db
+tracemeter report --db sample.db -o summary.html
+tracemeter check --db sample.db --name rag_pipeline --max-cost 0.20 --max-p95-ms 3000
+```
+
+Open `summary.html` in your browser. Lower the cost limit to `0.01` to see a failed check. Cost checks also fail on unpriced calls by default. The [CI guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md) covers GitHub Actions, comparisons with a baseline, token and error limits, and JSON output.
 
 ## Automatic pricing updates
 
@@ -118,7 +132,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or `prices` unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.4.0 or later. |
+| Command missing or `prices` unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.5.0 or later. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |

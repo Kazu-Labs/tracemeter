@@ -265,3 +265,13 @@ def test_budget_utc_boundaries(tmp_path, monkeypatch):
     assert c.get("/api/budget?period=monthly").json()["spent"] == 5
     assert c.get("/api/budget?period=weekly").status_code == 422
     assert str(tmp_path) not in c.get("/").text
+
+
+def test_report_download(client):
+    c, trace_id = client
+    response = c.get("/api/export?format=html&model=gpt-4o-mini")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    assert "Pipeline 01" in response.text and trace_id not in response.text
+    assert "gpt-4o-mini" not in response.text and "call_model" not in response.text
+    assert c.get("/api/export?format=html&name=missing").status_code == 404

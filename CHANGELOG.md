@@ -2,6 +2,13 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+- `tracemeter check` enforces spend, average cost, token, P95 latency and error limits. Compare average cost with a baseline database and export results as JSON.
+- `tracemeter report` and **Export → HTML report** create an offline summary with light and dark themes. Reports omit raw traces and hide pipeline names by default.
+- [CI examples](docs/ci.md) for GitHub Actions and local evaluation. Both new commands work with the dependency-free core.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

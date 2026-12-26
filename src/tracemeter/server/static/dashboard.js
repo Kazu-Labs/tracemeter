@@ -212,8 +212,11 @@ async function refresh() {
     $("#export").disabled = false;
     $("#export").onclick = () =>
       open(
-        "Export spans",
-        `<p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
+        "Export",
+        `<h3>Share a report</h3>
+        <p>Save an offline summary of the selected runs. Pipeline names and raw traces stay private.</p>
+        <a class="primary" download="tracemeter.html" href="/api/export?${new URLSearchParams({ ...params, format: "html" })}">${icon("download")} HTML report</a>
+        <h3>Raw data</h3><p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
       );
   } catch (e) {
     if (!signal.aborted)

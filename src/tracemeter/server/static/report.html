@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Run summary · TraceMeter</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #faf9f6;
+        --card: #fff;
+        --text: #242321;
+        --dim: #686660;
+        --line: #e6e4df;
+        --bar: #df643e;
+      }
+      @media screen and (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171716;
+          --card: #20201f;
+          --text: #faf9f6;
+          --dim: #b6b5ae;
+          --line: #383834;
+          --bar: #ff946a;
+        }
+      }
+      body {
+        margin: 0;
+        color: var(--text);
+        background: var(--bg);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 1000px;
+        margin: auto;
+        padding: 36px 5%;
+      }
+      header,
+      footer,
+      .brand,
+      .share {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      header {
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font-size: 20px;
+        font-weight: 650;
+        letter-spacing: -0.8px;
+        color: var(--text);
+      }
+      svg {
+        width: 30px;
+        height: 30px;
+      }
+      header,
+      footer,
+      dt,
+      thead,
+      p {
+        color: var(--dim);
+        font-size: 13px;
+      }
+      h1 {
+        margin: 32px 0 18px;
+        font-size: 30px;
+        font-weight: 600;
+        letter-spacing: -1.1px;
+      }
+      h2 {
+        margin: 0;
+        padding: 20px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.4px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+        margin: 0 0 22px;
+      }
+      dl div,
+      section {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+      dl div {
+        padding: 17px 18px;
+      }
+      dd {
+        margin: 5px 0 0;
+        letter-spacing: -0.7px;
+        font-size: clamp(18px, 2.4vw, 25px);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      section {
+        overflow: hidden;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        text-align: right;
+      }
+      th,
+      td {
+        padding: 14px;
+        border-top: 1px solid var(--line);
+      }
+      th {
+        font-weight: 500;
+      }
+      th:first-child {
+        text-align: left;
+        overflow-wrap: anywhere;
+        padding-left: 20px;
+        max-width: 240px;
+      }
+      th:last-child,
+      td:last-child {
+        padding-right: 20px;
+      }
+      .share {
+        justify-content: flex-end;
+      }
+      .share span {
+        width: 65px;
+        height: 6px;
+        background: var(--line);
+        margin-right: auto;
+        border-radius: 6px;
+      }
+      i {
+        background: var(--bar);
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        print-color-adjust: exact;
+      }
+      footer {
+        margin-top: 20px;
+      }
+      @media (max-width: 860px) {
+        dl {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .share span {
+          display: none;
+        }
+        th,
+        td {
+          padding: 12px 7px;
+        }
+      }
+      @media (max-width: 660px) {
+        main {
+          padding: 22px 4%;
+        }
+        h1 {
+          margin-top: 22px;
+        }
+        dl {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        dl div {
+          padding: 12px;
+        }
+        dl div:first-child {
+          grid-column: 1/-1;
+        }
+        thead {
+          display: none;
+        }
+        table,
+        tbody {
+          display: block;
+        }
+        tr {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          padding: 14px;
+          gap: 10px;
+          border-top: 1px solid var(--line);
+        }
+        td,
+        td:last-child,
+        th:first-child {
+          text-align: left;
+          padding: 0;
+          border: 0;
+          max-width: none;
+          overflow-wrap: anywhere;
+        }
+        th:first-child {
+          grid-column: 1/-1;
+          font-weight: 600;
+        }
+        td:before {
+          content: attr(data-label);
+          display: block;
+          font-size: 12px;
+          color: var(--dim);
+        }
+        .share {
+          justify-content: flex-start;
+        }
+      }
+      @media print {
+        body {
+          background: white;
+        }
+        main {
+          padding: 0;
+        }
+        section {
+          overflow: visible;
+        }
+        tr,
+        dl {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">$logo TraceMeter</div>
+        <span>$dates · UTC</span>
+      </header>
+      <h1>Run summary</h1>
+      <dl>
+        <div>
+          <dt>Known cost</dt>
+          <dd>$spend</dd>
+        </div>
+        <div>
+          <dt>Runs</dt>
+          <dd>$runs</dd>
+        </div>
+        <div>
+          <dt>Tokens</dt>
+          <dd>$tokens</dd>
+        </div>
+        <div>
+          <dt>P95 latency</dt>
+          <dd>$p95</dd>
+        </div>
+        <div>
+          <dt>Failed runs</dt>
+          <dd>$failed</dd>
+        </div>
+      </dl>
+      <section>
+        <h2>Spend by pipeline</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Pipeline</th>
+              <th>Runs</th>
+              <th>Known cost</th>
+              <th>Share</th>
+              <th>Tokens</th>
+              <th>P95</th>
+              <th>Failed</th>
+            </tr>
+          </thead>
+          <tbody>
+            $rows
+          </tbody>
+        </table>
+      </section>
+      <p>$notes</p>
+      <footer>
+        <span>Estimated USD · Recorded rates</span
+        ><span>$privacy Raw traces omitted.</span>
+      </footer>
+    </main>
+  </body>
+</html>

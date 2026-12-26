@@ -27,6 +27,7 @@ except ImportError as exc:  # pragma: no cover
 
 from tracemeter.compare import compare_traces
 from tracemeter.insights import analyze
+from tracemeter.report import render_report
 from tracemeter.server.otlp import (
     MalformedOtlpPayload,
     parse_export_request_json,
@@ -120,9 +121,17 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "F
 
     @app.get("/api/export")
     def export(
-        format: str = Query(default="json", pattern="^(json|csv)$"),
+        format: str = Query(default="json", pattern="^(json|csv|html)$"),
         filters: dict = Depends(trace_filters),
     ):
+        if format == "html":
+            data = analyze(app.state.store, include_rates=False, **filters)
+            if not data["totals"]:
+                return JSONResponse({"error": "No matching traces"}, status_code=404)
+            return HTMLResponse(
+                render_report(data),
+                headers={"Content-Disposition": 'attachment; filename="tracemeter.html"'},
+            )
         spans = app.state.store.export_spans(**filters)
         if format == "json":
             return JSONResponse(spans)

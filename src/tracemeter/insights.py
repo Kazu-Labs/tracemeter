@@ -24,9 +24,13 @@ class _Run:
 
 def _summary(runs: list[_Run]) -> dict:
     times = sorted(r.latency for r in runs if r.latency is not None)
+    if not runs:
+        return {}
     priced = [r.cost for r in runs if r.priced]
     return {
         "runs": len(runs),
+        "cost_usd": round(sum(r.cost for r in runs), 8),
+        "tokens": sum(r.tokens for r in runs),
         "errors": sum(r.failed for r in runs),
         "priced": len(priced),
         "avg_cost": sum(priced) / len(priced) if priced else None,
@@ -64,7 +68,7 @@ def _periods(runs: list[_Run]) -> list[dict]:
     ]
 
 
-def analyze(store: SqliteStore, **filters) -> dict:
+def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dict:
     """Group whole runs, but reprice only measured generation calls."""
     pipelines = defaultdict(list)
     groups = defaultdict(list)
@@ -94,7 +98,7 @@ def analyze(store: SqliteStore, **filters) -> dict:
             priced = _valid(s["cost"]) and not s["unknown"]
             if priced:
                 run.cost += s["cost"]
-            elif model or s["unknown"]:
+            elif model or s["unknown"] or inputs or outputs:
                 run.priced = False
                 unknown += 1
             if (
@@ -130,6 +134,9 @@ def analyze(store: SqliteStore, **filters) -> dict:
     top_cost = spend.most_common(1)
     return {
         "span_count": len(rows),
+        "totals": _summary([r for runs in pipelines.values() for r in runs]),
+        "started": rows[0]["started"] if rows else None,
+        "latest": rows[-1]["started"] if rows else None,
         "pipelines": [
             {"name": name, "groups": by_pipeline[name], **_summary(pipelines[name])}
             for name in ordered
@@ -151,5 +158,5 @@ def analyze(store: SqliteStore, **filters) -> dict:
             key=lambda row: -row["cost"],
         ),
         "skipped": skipped,
-        "rates": PricingEngine().generation_rates(),
+        "rates": PricingEngine().generation_rates() if include_rates else [],
     }
