@@ -274,6 +274,30 @@ class SqliteStore:
             "daily": daily,
         }
 
+    def analysis_rows(self, **filters) -> list[sqlite3.Row]:
+        """Fetch only the measurements needed for group and model analysis.
+
+        Root first, with the same tie-breaker as list_traces. No prompts or
+        arbitrary span attributes need to be loaded into the dashboard.
+        """
+        query, params = self._trace_query(**filters, totals=False)
+        return self._read(
+            f"""
+            WITH matched AS ({query})
+            SELECT trace_id, started, error_count, name, end_time,
+                   COALESCE(NULLIF(json_extract(attributes, '$."gen_ai.request.model"'), ''),
+                            json_extract(attributes, '$."gen_ai.response.model"')) AS model,
+                   json_extract(attributes, '$."gen_ai.operation.name"') AS operation,
+                   json_extract(attributes, '$."gen_ai.usage.input_tokens"') AS inputs,
+                   json_extract(attributes, '$."gen_ai.usage.output_tokens"') AS outputs,
+                   json_extract(attributes, '$."tracemeter.cost.usd"') AS cost,
+                   json_extract(attributes, '$."tracemeter.cost.unknown"') AS unknown
+            FROM spans JOIN matched USING (trace_id)
+            ORDER BY started, trace_id, parent_span_id IS NULL DESC, start_time, span_id
+            """,
+            params,
+        )
+
     def export_spans(
         self,
         start_after: Optional[float] = None,

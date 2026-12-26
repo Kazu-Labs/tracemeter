@@ -3,36 +3,37 @@
 [![CI](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml/badge.svg)](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tracemeter.svg)](https://pypi.org/project/tracemeter/)
 
-**See which model calls cost the most, where your pipeline slows down, and why a run failed.** TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
+**Track LLM costs, latency, and failures locally.** Compare runs, estimate the cost of switching models, and set a spending alert. TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
 
 [Try the demo](#try-the-dashboard) · [Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
-![TraceMeter compares two sample runs of the same pipeline. The GPT-4o mini run cost 93% less and finished 982 ms sooner than the GPT-4o run.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/tracemeter-demo.gif)
+![TraceMeter compares 45 sample runs, estimates a 94% cost reduction for the same tokens on GPT-4o mini, and shows a monthly budget warning.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
-[Download the demo (MP4, 22 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/tracemeter-demo.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/v0.3.1/docs/dashboard-dark.png)
+[Download the demo (MP4, 26 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/insights.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png)
 
 ## Try the dashboard
 
 Use Python 3.9+ in a virtual environment. The same install command upgrades an existing dashboard.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.3.1"
+python -m pip install --upgrade "tracemeter[server]>=0.4.0"
 tracemeter demo
 ```
 
 Open the URL printed in your terminal, usually [http://127.0.0.1:8765](http://127.0.0.1:8765). The demo generates two weeks of synthetic runs in memory and makes no model calls.
 
-**Recreate the comparison in the video**
+**Follow the demo**
 
-1. Under **Cost by model**, select **gpt-4o**. Check the box beside the first `rag_pipeline` run.
-2. Switch the model filter to **gpt-4o-mini**. Check the first `rag_pipeline` run in the new results.
-3. Click **Compare**. The last column shows how much each step's cost and latency changed.
+1. Open **Insights**. Select a finding to inspect the traces behind high spending, a change in median latency, or a failed run.
+2. In **Compare groups**, choose `rag_pipeline`. Compare 20 GPT-4o runs with 25 GPT-4o mini runs. The table includes every step, from retrieval to generation.
+3. In **Cost simulator**, choose `gpt-4o` and try `gpt-4o-mini`. Repricing the same tokens at bundled rates gives a **94% lower estimate** for these generation calls. This leaves your traces unchanged. Actual token counts, quality, and latency can vary.
+4. Select **Budget** and enter a daily or monthly limit in USD. The dashboard warns at **80%** and **100%**. It checks all known spend in this database every minute while visible, even when a filter is active. Limits are saved in this browser, reset on UTC boundaries, and never block calls. The demo’s current-month spend depends on today’s date.
 
-| Question | Try this in the demo |
+| Question | Where to look |
 | --- | --- |
-| Why did spending drop? | On **Overview**, switch between Cost and Traces. Select a model in the legend to see its runs. |
+| What changed over time? | **Overview** shows daily cost, traces, and latency. In **Insights**, a pipeline with just one model group compares earlier and recent runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
-| Which step costs the most? | In **Costs**, choose By step. Switch to model or day for a different breakdown. |
+| Which step costs the most? | In **Costs**, choose By step. To compare two specific runs, check both in **Traces** and select **Compare**. |
 
 ## Record your first run
 
@@ -60,7 +61,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install "tracemeter[server,openai]"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.4.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -68,14 +69,14 @@ import tracemeter as tm
 
 client = tm.instrument_openai(OpenAI())
 with tm.span("summarize_doc"):
-    result = client.chat.completions.create(
+    result = client.responses.create(
         model="gpt-4o-mini",
-        messages=[{"role": "user", "content": "Summarize in five words: The train arrived early."}],
+        input="Summarize in five words: The train arrived early.",
     )
-print(result.choices[0].message.content)
+print(result.output_text)
 ```
 
-Refresh the dashboard and open **summarize_doc** for token counts, latency, and estimated cost. The OpenAI wrapper covers Chat Completions and embeddings. The Responses API is currently outside its scope.
+Refresh the dashboard and open **summarize_doc** for token counts, latency, and estimated cost. The wrapper traces Responses, Chat Completions, and embeddings with sync and async clients. For streaming Responses, use `stream=True` and consume the stream to capture final usage.
 
 | Integration | How to start |
 | --- | --- |
@@ -110,13 +111,14 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 - **Storage.** Run `tracemeter where` to find the default database, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both the application and dashboard environments to change it.
 - **Privacy.** The dashboard and ingestion API have no authentication. Keep the default loopback binding. Review span attributes and exception messages before sharing a database or export.
 - **Filters and exports.** Name and model filters match whole traces. Time ranges use the trace start. Charts group days in UTC. The trace list and custom date inputs use local time. Export includes matching spans across all pages.
+- **Reading Insights.** The dashboard groups traces by the name of their root step. Groups use the set of generation models in a run. Cost averages use fully priced runs. The simulator uses priced generation calls with recorded token counts across the selected dates. The latency finding compares equal halves of at least three successful runs each and highlights changes of 10% or more. An odd middle run is skipped.
 - **Saved demos.** Run `tracemeter demo --no-serve --db sample.db` with a new filename. Reopen it with `tracemeter serve --db sample.db`.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or `prices` unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.3.1 or later. |
+| Command missing or `prices` unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.4.0 or later. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |

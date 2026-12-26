@@ -1,6 +1,20 @@
-import { $, $$, esc, icon, money, ms, date, count, latency, get } from "./ui.js";
+import {
+  $,
+  $$,
+  esc,
+  icon,
+  money,
+  ms,
+  date,
+  count,
+  latency,
+  get,
+} from "./ui.js";
 import { open, detail, compare, guide } from "./details.js";
 import { summary, charts } from "./charts.js";
+
+import { renderInsights } from "./insights.js";
+import { checkBudget } from "./budget.js";
 
 const pageSize = 25;
 const selected = new Map();
@@ -16,12 +30,14 @@ function filters() {
   const period = value("period");
   if (period === "custom") {
     if (value("after")) params.start_after = Date.parse(value("after")) / 1000;
-    if (value("before")) params.start_before = Date.parse(value("before")) / 1000 + 59.999999;
+    if (value("before"))
+      params.start_before = Date.parse(value("before")) / 1000 + 59.999999;
     if (params.start_after > params.start_before)
       throw Error("Choose a start before the end of the range.");
   } else if (period) params.start_after = Date.now() / 1000 - period * 86400;
   if (view === "traces") {
-    for (const field of ["name", "model", "status"]) if (value(field)) params[field] = value(field);
+    for (const field of ["name", "model", "status"])
+      if (value(field)) params[field] = value(field);
   }
   return params;
 }
@@ -29,7 +45,9 @@ function selection() {
   $("#clear").hidden = !selected.size;
   $("#compare").disabled = selected.size !== 2;
   $("#compare").textContent = "Compare (" + selected.size + "/2)";
-  $$(".choose input").forEach((c) => (c.disabled = !c.checked && selected.size === 2));
+  $$(".choose input").forEach(
+    (c) => (c.disabled = !c.checked && selected.size === 2),
+  );
 }
 $("#clear").onclick = () => {
   selected.clear();
@@ -59,7 +77,10 @@ function renderRuns(runs, total) {
   $$("#runs tbody tr").forEach((tr, i) => {
     const run = runs[i],
       check = tr.querySelector("input");
-    check.setAttribute("aria-label", "Compare " + run.name + " " + run.trace_id);
+    check.setAttribute(
+      "aria-label",
+      "Compare " + run.name + " " + run.trace_id,
+    );
     check.onchange = () => {
       if (check.checked) selected.set(run.trace_id, run);
       else selected.delete(run.trace_id);
@@ -71,13 +92,18 @@ function renderRuns(runs, total) {
   });
   selection();
   $("#pages").hidden = !explorer || total <= pageSize;
-  $("#pages span").textContent = "Page " + (page + 1) + " of " + Math.ceil(total / pageSize);
+  $("#pages span").textContent =
+    "Page " + (page + 1) + " of " + Math.ceil(total / pageSize);
   $("#prev").disabled = !page;
   $("#next").disabled = (page + 1) * pageSize >= total;
 }
 function renderCosts(rows) {
   const group = value("group");
-  $("#breakdown th").textContent = { model: "Model", name: "Step", day: "Date (UTC)" }[group];
+  $("#breakdown th").textContent = {
+    model: "Model",
+    name: "Step",
+    day: "Date (UTC)",
+  }[group];
   $("#breakdown tbody").innerHTML =
     rows
       .map(
@@ -86,8 +112,11 @@ function renderCosts(rows) {
  <td>${count(r.call_count)}</td><td>${ms(r.avg_latency_ms)}</td><td>${count(r.unknown_cost_count)}</td>
  <td>${r.call_count === r.unknown_cost_count ? "—" : money(r.cost_usd)}</td></tr>`,
       )
-      .join("") || '<tr><td colspan="5">No model calls. Try grouping by step.</td></tr>';
-  $$("#breakdown button").forEach((b, i) => (b.onclick = () => selectModel(rows[i].key)));
+      .join("") ||
+    '<tr><td colspan="5">No model calls. Try grouping by step.</td></tr>';
+  $$("#breakdown button").forEach(
+    (b, i) => (b.onclick = () => selectModel(rows[i].key)),
+  );
 }
 function selectModel(model) {
   $("#model").replaceChildren(new Option(model, model));
@@ -110,17 +139,24 @@ async function refresh() {
   try {
     const params = filters();
     const explorer = view === "traces",
-      overview = view === "overview";
+      overview = view === "overview",
+      insights = view === "insights";
     const [stats, rows, models] = await Promise.all([
-      get("stats", params, signal),
-      view === "costs"
-        ? get("cost_summary", { ...params, group_by: value("group") }, signal)
-        : get(
-            "traces",
-            { ...params, limit: explorer ? pageSize : 6, offset: page * pageSize },
-            signal,
-          ),
-      view === "costs"
+      get(insights ? "insights" : "stats", params, signal),
+      insights
+        ? null
+        : view === "costs"
+          ? get("cost_summary", { ...params, group_by: value("group") }, signal)
+          : get(
+              "traces",
+              {
+                ...params,
+                limit: explorer ? pageSize : 6,
+                offset: page * pageSize,
+              },
+              signal,
+            ),
+      insights || view === "costs"
         ? null
         : explorer
           ? (modelOptions ?? get("cost_summary", {}, signal))
@@ -137,7 +173,7 @@ async function refresh() {
       );
       $("#model").value = params.model || "";
     }
-    if (!stats.trace_count) {
+    if (insights ? !stats.pipelines.length : !stats.trace_count) {
       if (Object.keys(params).length)
         return showMessage(
           "No matching traces",
@@ -159,12 +195,20 @@ async function refresh() {
     $("#message").hidden = true;
     $("#content").hidden = false;
     $("#charts").hidden = !overview;
-    $("#runs").hidden = view === "costs";
+    $("#runs").hidden = !overview && !explorer;
+    $("#metrics").hidden = insights;
+    $("#insights").hidden = !insights;
     $("#breakdown").hidden = view !== "costs";
-    summary(stats);
+    if (insights)
+      renderInsights(stats, (name, failed) => {
+        $("#name").value = name;
+        $("#status").value = failed ? "error" : "";
+        location.hash = "traces";
+      });
+    else summary(stats);
     if (overview) charts(models, selectModel);
     if (view === "costs") renderCosts(rows);
-    else renderRuns(rows, stats.trace_count);
+    else if (!insights) renderRuns(rows, stats.trace_count);
     $("#export").disabled = false;
     $("#export").onclick = () =>
       open(
@@ -172,7 +216,8 @@ async function refresh() {
         `<p>Download all ${count(stats.span_count)} spans from matching traces, including attributes and error messages. Review sensitive data before sharing.</p><div class="actions">${["CSV", "JSON"].map((f) => `<a class="primary" download="tracemeter.${f.toLowerCase()}" href="/api/export?${new URLSearchParams({ ...params, format: f.toLowerCase() })}">${icon("download")} ${f}</a>`).join("")}</div>`,
       );
   } catch (e) {
-    if (!signal.aborted) showMessage("Unable to load traces", e.message, "Retry", refresh);
+    if (!signal.aborted)
+      showMessage("Unable to load traces", e.message, "Retry", refresh);
   } finally {
     if (!signal.aborted) $("#refresh").classList.remove("busy");
   }
@@ -183,14 +228,17 @@ function change() {
   refresh();
 }
 function reset() {
-  for (const el of $$("#filters input,#filters select,#custom input,#period")) el.value = "";
+  for (const el of $$("#filters input,#filters select,#custom input,#period"))
+    el.value = "";
   change();
 }
 function navigate() {
   const link = $$("nav a").find((a) => a.hash === location.hash) || $("nav a");
   view = link.hash.slice(1);
   document.body.dataset.view = view;
-  $$("nav a").forEach((a) => a.setAttribute("aria-current", a === link ? "page" : "false"));
+  $$("nav a").forEach((a) =>
+    a.setAttribute("aria-current", a === link ? "page" : "false"),
+  );
   $("h1").textContent = link.textContent.trim();
   $("#filters").hidden = view !== "traces";
   if (view !== "traces") {
@@ -213,6 +261,7 @@ $("#next").onclick = () => {
   window.scrollTo(0, 0);
 };
 $("#refresh").onclick = () => {
+  checkBudget();
   modelOptions = null;
   refresh();
 };
@@ -223,6 +272,8 @@ $("#name").oninput = () => {
   $("#export").disabled = true;
   timer = setTimeout(change, 200);
 };
-$$("select,input[type=datetime-local]").forEach((el) => (el.onchange = change));
+$$("#period,#group,#filters select,#custom input").forEach(
+  (el) => (el.onchange = change),
+);
 window.onhashchange = navigate;
 navigate();

@@ -352,3 +352,97 @@ async def test_async_sdk_method_with_sync_argument_validator(tmp_path):
     assert store.stats()["tokens"] == 45
     assert store.stats()["total_cost_usd"] > 0
     assert tracer.current_span() is None
+
+
+def _response(status="completed"):
+    return SimpleNamespace(
+        status=status,
+        model="gpt-4o-mini-2024-07-18",
+        usage=SimpleNamespace(
+            input_tokens=100, output_tokens=50,
+            output_tokens_details=SimpleNamespace(reasoning_tokens=12),
+        ),
+    )
+
+
+def test_openai_responses_usage_and_privacy(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    result = _response()
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: result))
+    for _ in range(2):
+        assert instrument_openai(client, tracer) is client
+    assert client.responses.create(model="gpt-4o-mini", input="secret", max_output_tokens=75) is result
+    span, = store.export_spans()
+    assert span["name"] == "openai.responses"
+    assert "secret" not in str(span)
+    attrs = span["attributes"]
+    assert attrs["gen_ai.response.model"] == result.model
+    assert attrs["gen_ai.request.max_tokens"] == 75
+    assert attrs["tracemeter.usage.reasoning_tokens"] == 12
+    assert attrs["tracemeter.cost.usd"] == 0.000045
+    assert attrs["openai.response.status"] == "completed"
+
+
+def test_responses_failed_without_usage(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    result = SimpleNamespace(status="failed", error="private")
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: result))
+    instrument_openai(client, tracer).responses.create(model="gpt-4o")
+    span, = store.export_spans()
+    assert span["status"] == "error"
+    assert "private" not in str(span)
+    assert span["attributes"]["tracemeter.cost.unknown"]
+
+
+def _events():
+    yield SimpleNamespace(type="response.created", response=_response("in_progress"))
+    yield SimpleNamespace(type="response.output_text.delta", delta="OK")
+    yield SimpleNamespace(type="response.completed", response=_response())
+
+
+def test_responses_stream_lifecycle(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: _events()))
+    instrument_openai(client, tracer)
+    with client.responses.create(model="gpt-4o-mini", stream=True) as stream:
+        assert next(stream).type == "response.created"
+        assert "tracemeter.ttft_ms" not in tracer.current_span().attributes
+        assert next(stream).delta == "OK"
+        assert "tracemeter.ttft_ms" in tracer.current_span().attributes
+        assert list(stream)[0].type == "response.completed"
+    span, = store.export_spans()
+    assert span["attributes"]["tracemeter.cost.usd"] == 0.000045
+    assert tracer.current_span() is None
+
+
+def test_responses_early_close(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: _events()))
+    with instrument_openai(client, tracer).responses.create(model="gpt-4o", stream=True) as stream:
+        next(stream)
+    assert tracer.current_span() is None
+    span, = store.export_spans()
+    assert span["attributes"]["tracemeter.cost.unknown"]
+    assert "tracemeter.ttft_ms" not in span["attributes"]
+
+
+async def test_async_responses(tmp_path):
+    tracer, store = make_tracer(tmp_path)
+
+    async def chunks():
+        for event in _events():
+            yield event
+
+    async def create(**kwargs):
+        return chunks() if kwargs.get("stream") else _response()
+
+    client = SimpleNamespace(responses=SimpleNamespace(create=create))
+    instrument_openai(client, tracer)
+    assert (await client.responses.create(model="gpt-4o-mini")).status == "completed"
+    async with await client.responses.create(model="gpt-4o-mini", stream=True) as stream:
+        assert len([chunk async for chunk in stream]) == 3
+    assert tracer.current_span() is None
+    spans = store.export_spans()
+    assert len(spans) == 2
+    for span in spans:
+        assert span["attributes"]["tracemeter.cost.usd"] == 0.000045

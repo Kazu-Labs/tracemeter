@@ -9,8 +9,10 @@ service: `tracemeter serve` and it's on localhost.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -24,6 +26,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 from tracemeter.compare import compare_traces
+from tracemeter.insights import analyze
 from tracemeter.server.otlp import (
     MalformedOtlpPayload,
     parse_export_request_json,
@@ -43,6 +46,10 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "F
     @app.get("/", response_class=HTMLResponse)
     def index():
         html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        # Scope browser settings to this database without exposing its path.
+        path = str(app.state.store.db_path.resolve())
+        key = "demo" if demo else hashlib.sha256(path.encode()).hexdigest()[:24]
+        html = html.replace("BUDGET_SCOPE", key)
         return html.replace("Local DB", "Demo data") if demo else html
 
     def trace_filters(
@@ -93,6 +100,23 @@ def create_app(store: Optional[SqliteStore] = None, *, demo: bool = False) -> "F
         filters: dict = Depends(trace_filters),
     ):
         return app.state.store.cost_summary(group_by=group_by, **filters)
+
+    @app.get("/api/insights")
+    def insights(filters: dict = Depends(trace_filters)):
+        return analyze(app.state.store, **filters)
+
+    @app.get("/api/budget")
+    def budget(period: str = Query(default="monthly", pattern="^(daily|monthly)$")):
+        now = datetime.now(timezone.utc)
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if period == "monthly":
+            start = start.replace(day=1)
+        stats = app.state.store.stats(start_after=start.timestamp(), start_before=now.timestamp())
+        return {
+            "spent": stats["total_cost_usd"],
+            "unknown": stats["unknown_cost_span_count"],
+            "since": start.isoformat(),
+        }
 
     @app.get("/api/export")
     def export(

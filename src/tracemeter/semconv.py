@@ -44,5 +44,6 @@ SYSTEM_ANTHROPIC = "anthropic"
 
 # Known gen_ai.operation.name values
 OPERATION_CHAT = "chat"
+OPERATION_RESPONSES = "responses"
 OPERATION_TEXT_COMPLETION = "text_completion"
 OPERATION_EMBEDDINGS = "embeddings"

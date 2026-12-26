@@ -228,3 +228,40 @@ def test_dashboard_assets_are_local(client):
     ):
         assert c.get("/static/" + name).status_code == 200
     assert "Local DB" in c.get("/").text
+
+
+def test_filter_insights(client):
+    c, _ = client
+    data = c.get("/api/insights?model=gpt-4o-mini").json()
+    assert data["span_count"] == 2
+    assert data["pipelines"][0]["name"] == "pipeline"
+    assert data["sources"][0]["calls"] == 1
+    assert not c.get("/api/insights?name=missing").json()["pipelines"]
+
+
+def test_budget_utc_boundaries(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    from tracemeter.tracer import Span
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            assert tz == timezone.utc
+            return cls(2025, 2, 2, 12, tzinfo=tz)
+
+    monkeypatch.setattr("tracemeter.server.app.datetime", Clock)
+    store = SqliteStore(tmp_path / "traces.db")
+    c = TestClient(create_app(store=store))
+    day = datetime(2025, 2, 2, tzinfo=timezone.utc).timestamp()
+    for i, offset in enumerate([-86401, -86400, 0, 50000]):
+        store.write_span(Span("run", str(i), start_time=day + offset,
+                              attributes={"tracemeter.cost.usd": i + 1}))
+    store.write_span(Span("unknown", "u", start_time=day,
+                          attributes={"tracemeter.cost.unknown": True}))
+    assert c.get("/api/budget?period=daily").json() == {
+        "spent": 3, "unknown": 1, "since": "2025-02-02T00:00:00+00:00",
+    }
+    assert c.get("/api/budget?period=monthly").json()["spent"] == 5
+    assert c.get("/api/budget?period=weekly").status_code == 422
+    assert str(tmp_path) not in c.get("/").text

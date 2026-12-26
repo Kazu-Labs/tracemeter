@@ -1,0 +1,229 @@
+import { $, esc, count, icon, money, ms } from "./ui.js";
+
+const pct = (n) => Number((100 * n).toFixed(1)) + "%";
+const summaryMoney = (n) => (n >= 0.01 ? "$" + n.toFixed(2) : money(n));
+const plural = (n, noun) => count(n) + " " + noun + (n === 1 ? "" : "s");
+
+// Use option indices so model and trace names are never used as HTML attributes.
+function options(select, labels, selected = 0) {
+  select.replaceChildren(...labels.map((label, i) => new Option(label, i)));
+  select.selectedIndex = selected;
+}
+function field(id, label) {
+  return `<label class="analysis-field">${label}<span class="control"><select id="${id}"></select>${icon("down")}</span></label>`;
+}
+
+function findings({ driver, trend, failure, unknown, pipelines }, showTraces) {
+  const items = [];
+  if (driver) {
+    items.push([
+      "dollar",
+      "Top spender",
+      pct(driver.cost / driver.total),
+      `${esc(driver.name)} accounts for ${summaryMoney(driver.cost)} of known spend.`,
+      driver.name,
+    ]);
+  }
+  if (trend) {
+    items.push([
+      "clock",
+      "Median latency",
+      pct(Math.abs(trend.after_ms / trend.before_ms - 1)) +
+        (trend.after_ms < trend.before_ms ? " faster" : " slower"),
+      `${esc(trend.name)} went from ${ms(trend.before_ms)} to ${ms(trend.after_ms)} across two groups of ${trend.size} successful runs.`,
+      trend.name,
+    ]);
+  }
+  if (failure) {
+    items.push([
+      "error",
+      "Most failures",
+      plural(failure.count, "run"),
+      `${esc(failure.name)} had the most failed runs. Inspect the failing steps.`,
+      failure.name,
+      true,
+    ]);
+  }
+  if (!items.length) {
+    const first = pipelines.reduce((a, b) => (a.runs >= b.runs ? a : b));
+    items.push([
+      "layers",
+      "Most active",
+      plural(first.runs, "run"),
+      `Explore the latest traces for ${esc(first.name)}.`,
+      first.name,
+    ]);
+  }
+  const box = $("#findings");
+  box.innerHTML = items
+    .map(
+      ([key, title, metric, detail]) => `
+    <button class="card finding"><span>${icon(key)}${title}${icon("right")}</span>
+    <strong>${metric}</strong><small>${detail}</small></button>`,
+    )
+    .join("");
+  items.forEach(
+    (item, i) => (box.children[i].onclick = () => showTraces(item[4], item[5])),
+  );
+  const coverage = $("#coverage");
+  coverage.hidden = !unknown;
+  coverage.textContent = unknown
+    ? `${plural(unknown, "unpriced span")} excluded from known spend. Group costs use fully priced runs only.`
+    : "";
+}
+
+function simulator({ sources, rates, skipped }) {
+  const box = $("#simulator");
+  box.innerHTML = "<h2>Cost simulator</h2>";
+  if (!sources.length || !rates.length) {
+    box.insertAdjacentHTML(
+      "beforeend",
+      "<p>Record a priced generation call with input and output tokens to estimate a model switch.</p>",
+    );
+    return;
+  }
+  box.insertAdjacentHTML(
+    "beforeend",
+    `
+    <div class="fields">${field("fromModel", "Recorded model")}${field("toModel", "Try instead")}</div>
+    <div id="estimate" aria-live="polite"></div>
+    <small>Uses the same token counts at current rates. Quality and latency may differ. No requests are sent to a model.</small>
+    ${skipped ? `<small>${plural(skipped, "call")} excluded across models because cost or token data is missing.</small>` : ""}`,
+  );
+  const from = $("#fromModel"),
+    to = $("#toModel");
+  options(
+    from,
+    sources.map((s) => s.model),
+  );
+  function choose() {
+    const src = sources[from.selectedIndex];
+    const alternatives = rates.filter((r) => r.model !== src.model);
+    const preferred = alternatives.findIndex((r) => r.model === "gpt-4o-mini");
+    options(
+      to,
+      alternatives.map((r) => r.model + " · " + r.provider),
+      Math.max(0, preferred),
+    );
+    to.disabled = !alternatives.length;
+    function estimate() {
+      const rate = alternatives[to.selectedIndex];
+      const result = $("#estimate");
+      if (!rate) {
+        result.textContent =
+          "Add another generation model to your price table to compare.";
+        return;
+      }
+      const cost = (src.inputs * rate.input + src.outputs * rate.output) / 1e6;
+      const delta = cost - src.cost;
+      const max = Math.max(cost, src.cost) || 1;
+      const bar = (
+        label,
+        amount,
+        kind,
+      ) => `<div class="bar-label">${label}<b>${money(amount)}</b></div>
+        <div class="bar ${kind}"><span style="width:${(100 * amount) / max}%"></span></div>`;
+      const change =
+        Math.abs(delta) < 1e-8
+          ? "No change"
+          : (src.cost
+              ? pct(Math.abs(delta) / src.cost)
+              : money(Math.abs(delta))) + (delta < 0 ? " less" : " more");
+      result.innerHTML = `<small>${plural(src.calls, "call")} · ${count(src.inputs)} input and ${count(src.outputs)} output tokens</small>
+        ${bar("Recorded", src.cost, "original")}${bar("Estimated", cost, "alternate")}
+        <div class="savings"><strong class="${delta < 0 ? "positive" : ""}">${change}</strong>
+        ${src.cost && Math.abs(delta) >= 1e-8 ? `<span>${money(Math.abs(delta))} ${delta < 0 ? "saved" : "extra"}</span>` : ""}</div>`;
+    }
+    to.onchange = estimate;
+    estimate();
+  }
+  from.onchange = choose;
+  choose();
+}
+
+function compareGroups({ pipelines }) {
+  const box = $("#groups");
+  box.innerHTML = `<div class="heading"><h2>Compare groups</h2></div>
+    ${field("pipeline", "Pipeline")}
+    <div id="groupInputs" class="fields">${field("groupA", "Group A")}${field("groupB", "Group B")}</div>
+    <div id="groupResult" aria-live="polite"></div>`;
+  const pipeline = $("#pipeline"),
+    a = $("#groupA"),
+    b = $("#groupB");
+  const all = pipelines.length;
+  options(
+    pipeline,
+    [...pipelines.map((p) => p.name), ...(all > 1 ? ["All pipelines"] : [])],
+    pipelines[0].groups.length > 1 || all === 1 ? 0 : all,
+  );
+  function load() {
+    const byPipeline = pipeline.selectedIndex === all;
+    const groups = byPipeline
+      ? pipelines
+      : pipelines[pipeline.selectedIndex].groups;
+    const labels = groups.map((g) =>
+      byPipeline
+        ? g.name
+        : g.period || g.models.join(" + ") || "No generation model",
+    );
+    const result = $("#groupResult");
+    $("#groupInputs").hidden = groups.length < 2;
+    if (groups.length < 2) {
+      result.innerHTML =
+        "<p>Record at least two runs of a pipeline to compare earlier and recent runs.</p>";
+      return;
+    }
+    options(a, labels);
+    options(b, labels, 1);
+    function draw() {
+      const left = groups[a.selectedIndex],
+        right = groups[b.selectedIndex];
+      const row = (name, metric, fmt, unit = "") => {
+        const x = metric(left),
+          y = metric(right);
+        let change = "—";
+        if (x != null && y != null) {
+          const diff = unit ? y - x : x ? y / x - 1 : y ? null : 0;
+          if (diff != null)
+            change =
+              (diff > 0 ? "+" : diff < 0 ? "−" : "") +
+              pct(Math.abs(diff)).replace("%", unit || "%");
+        }
+        return `<tr><td>${name}</td><td>${x == null ? "—" : fmt(x)}</td><td>${y == null ? "—" : fmt(y)}</td><td>${change}</td></tr>`;
+      };
+      result.innerHTML = `<div class="scroll"><table><thead><tr><th>Per run</th><th>A · ${plural(left.runs, "run")}</th><th>B · ${plural(right.runs, "run")}</th><th>Change</th></tr></thead>
+        <tbody>${row("Avg. cost", (g) => g.avg_cost, money)}
+        ${row("Median latency", (g) => g.median_ms, ms)}
+        ${row("P95 latency", (g) => g.p95_ms, ms)}
+        ${row(
+          "Avg. tokens",
+          (g) => g.avg_tokens,
+          (n) => count(Math.round(n)),
+        )}
+        ${row("Error rate", (g) => g.errors / g.runs, pct, " pp")}</tbody></table></div>
+        <small>Whole runs · B relative to A · Error change in percentage points.</small>
+        ${left.period ? "<small>Equal halves by start time. An odd middle run is left out.</small>" : ""}
+        ${[left, right].some((g) => g.priced !== g.runs) ? `<small>Priced runs: A ${left.priced}/${left.runs} · B ${right.priced}/${right.runs}</small>` : ""}
+        ${Math.min(left.runs, right.runs) < 5 ? "<small>Small sample. Interpret differences with care.</small>" : ""}`;
+    }
+    let previousA = 0,
+      previousB = 1;
+    a.onchange = b.onchange = (e) => {
+      if (a.selectedIndex === b.selectedIndex) {
+        if (e.target === a) b.selectedIndex = previousA;
+        else a.selectedIndex = previousB;
+      }
+      previousA = a.selectedIndex;
+      previousB = b.selectedIndex;
+      draw();
+    };
+    draw();
+  }
+  pipeline.onchange = load;
+  load();
+}
+export function renderInsights(data, showTraces) {
+  findings(data, showTraces);
+  simulator(data);
+  compareGroups(data);
+}

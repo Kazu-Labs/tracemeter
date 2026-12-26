@@ -32,6 +32,13 @@ class _StreamState:
         self._closed = False
 
     def handle_chunk(self, chunk: Any) -> None:
+        # Responses streams send lifecycle events before any generated content.
+        event = getattr(chunk, "type", "")
+        if event == "error" or (
+            isinstance(event, str) and event.startswith("response.") and not event.endswith(".delta")
+        ):
+            self._on_chunk(chunk)
+            return
         if not self._first_chunk_seen:
             self._first_chunk_seen = True
             self._span.set_attribute(
@@ -57,6 +64,25 @@ class _StreamSpanWrapper:
     ):
         self._iterator = iterator
         self._state = _StreamState(span_ctx, span, on_chunk, on_done)
+
+    def __getattr__(self, key):
+        return getattr(self._iterator, key)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            self._state.close(exc)
+        finally:
+            self.close()
+
+    def close(self):
+        try:
+            if hasattr(self._iterator, "close"):
+                self._iterator.close()
+        finally:
+            self._state.close()
 
     def __iter__(self):
         return self
@@ -86,6 +112,30 @@ class _AsyncStreamSpanWrapper:
         self._iterator = iterator
         self._state = _StreamState(span_ctx, span, on_chunk, on_done)
 
+    def __getattr__(self, key):
+        return getattr(self._iterator, key)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        try:
+            self._state.close(exc)
+        finally:
+            await self.close()
+
+    async def close(self):
+        try:
+            close = getattr(self._iterator, "close", None) or getattr(self._iterator, "aclose", None)
+            if close:
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+        finally:
+            self._state.close()
+
+    aclose = close
+
     def __aiter__(self):
         return self
 
@@ -112,6 +162,7 @@ def instrument_create_method(
     is_streaming: Callable[[dict], bool],
     on_stream_chunk_usage: Optional[Callable[[Any], Optional[tuple[int, int, int]]]] = None,
     tracer: Optional[Tracer] = None,
+    response_metadata: Optional[Callable[[Any, Any], Optional[str]]] = None,
 ) -> None:
     """Monkeypatch `client.<attr_path>` (e.g. "chat.completions.create") to
     emit an OTel-GenAI-compliant span around every call.
@@ -142,8 +193,9 @@ def instrument_create_method(
             },
         )
         span = span_ctx.__enter__()
-        if "max_tokens" in kwargs:
-            span.set_attribute(semconv.GEN_AI_REQUEST_MAX_TOKENS, kwargs["max_tokens"])
+        limit = kwargs.get("max_output_tokens", kwargs.get("max_tokens"))
+        if isinstance(limit, int):
+            span.set_attribute(semconv.GEN_AI_REQUEST_MAX_TOKENS, limit)
         if "temperature" in kwargs:
             span.set_attribute(semconv.GEN_AI_REQUEST_TEMPERATURE, kwargs["temperature"])
         return span_ctx, span, model
@@ -163,6 +215,8 @@ def instrument_create_method(
 
     def _finish_non_streaming(span_ctx, span, model, response):
         response_model = getattr(response, "model", None) or model
+        if response_metadata:
+            response_model = response_metadata(span, response) or response_model
         _record_usage(span, response_model, extract_usage(response))
         span_ctx.__exit__(None, None, None)
 
@@ -170,7 +224,9 @@ def instrument_create_method(
         usage = None
 
         def on_chunk(chunk):
-            nonlocal usage
+            nonlocal usage, model
+            if response_metadata:
+                model = response_metadata(span, chunk) or model
             update = (on_stream_chunk_usage or extract_usage)(chunk)
             if update is None:
                 return

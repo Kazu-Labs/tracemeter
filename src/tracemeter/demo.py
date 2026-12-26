@@ -196,9 +196,9 @@ def _streaming_summary(rng: random.Random, trace_id: str, t0: float) -> list[Spa
     root_id = _new_id()
     d = rng.uniform(1.0, 2.5)
     child = _span(
-        trace_id, root_id, "openai.chat", t0, d,
+        trace_id, root_id, "openai.responses", t0, d,
         _llm_attrs(
-            "openai", "gpt-4o-mini", semconv.OPERATION_CHAT,
+            "openai", "gpt-4o-mini", semconv.OPERATION_RESPONSES,
             rng.randint(300, 900), rng.randint(150, 500), ttft_ms=rng.uniform(120, 400),
         ),
     )

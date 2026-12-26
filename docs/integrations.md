@@ -24,7 +24,28 @@ The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
 
 ## OpenAI streaming
 
-Install `python -m pip install "tracemeter[server,openai]"` and set `OPENAI_API_KEY`. For [synchronous Chat Completions](../README.md#connect-your-model-client), see the quickstart. Request usage explicitly for streaming. Consume the entire stream so TraceMeter can record the final usage event.
+Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.4.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
+
+### Responses
+
+The [quickstart](../README.md#connect-your-model-client) shows a single response. To stream text, use `responses.create(stream=True)`. Time to first token runs from the start of the request to the first generated delta. The final response supplies the usage. Reasoning tokens are included in the output total and counted once.
+
+```python
+from openai import OpenAI
+import tracemeter as tm
+
+client = tm.instrument_openai(OpenAI())
+with client.responses.create(model="gpt-4o-mini", input="Name three trees.", stream=True) as stream:
+    for event in stream:
+        if event.type == "response.output_text.delta":
+            print(event.delta, end="")
+```
+
+If you stop early, close the stream or use its context manager as shown. Missing usage is marked unpriced. For a background request, TraceMeter records the initial response only.
+
+### Chat Completions
+
+Request usage explicitly for streaming. Consume the entire stream so TraceMeter can record the final usage event.
 
 ```python
 import asyncio

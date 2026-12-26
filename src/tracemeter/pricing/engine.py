@@ -14,6 +14,7 @@ wrong.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from functools import lru_cache
@@ -71,6 +72,32 @@ class PricingEngine:
 
     def reload(self) -> None:
         _load_prices.cache_clear()
+
+    def generation_rates(self) -> list[dict]:
+        """Return a snapshot for the simulator, honoring overrides and cached prices."""
+        tables = [_load_prices(self._path)]
+        if self._use_updates:
+            from tracemeter.pricing.updates import active_prices
+
+            tables.append(active_prices())
+        rates = {}
+        for table in tables:
+            for provider, models in table.get("models", {}).items():
+                for model, rate in models.items():
+                    if "embed" in model.lower() or not all(
+                        type(rate.get(key)) in (float, int)
+                        and math.isfinite(rate[key])
+                        and rate[key] >= 0
+                        for key in ("input", "output")
+                    ):
+                        continue
+                    rates[provider, model] = {
+                        "provider": provider,
+                        "model": model,
+                        "input": rate["input"],
+                        "output": rate["output"],
+                    }
+        return [rates[key] for key in sorted(rates)]
 
     def compute_cost(
         self,

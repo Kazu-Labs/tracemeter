@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tracemeter"
-version = "0.3.2"
+version = "0.4.0"
 description = "Trace LLM costs, latency, and failures in a local dashboard with SQLite storage and OpenTelemetry support."
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,7 +34,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-openai = ["openai>=1.0.0"]
+openai = ["openai>=1.66.0"]
 anthropic = ["anthropic>=0.25.0"]
 langchain = ["langchain-core>=0.2.0"]
 # llama-index-core effectively requires Python 3.10+ as of its newer
@@ -50,7 +50,7 @@ otlp = ["opentelemetry-proto>=1.20.0"]
 # graceful "install the extra" error if it's missing at runtime.
 mcp = ["mcp>=2.0.0; python_version>='3.10'"]
 all = [
-    "openai>=1.0.0",
+    "openai>=1.66.0",
     "anthropic>=0.25.0",
     "langchain-core>=0.2.0",
     "llama-index-core>=0.11.0; python_version>='3.10'",

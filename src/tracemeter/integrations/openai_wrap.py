@@ -34,6 +34,33 @@ def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     return (input_tokens, output_tokens, reasoning_tokens)
 
 
+def _response_usage(event: Any) -> Optional[tuple[int, int, int]]:
+    if getattr(event, "type", "") in ("response.created", "response.in_progress", "response.queued"):
+        return None
+    response = getattr(event, "response", event)
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return None
+    inputs = getattr(usage, "input_tokens", None)
+    outputs = getattr(usage, "output_tokens", None)
+    if inputs is None or outputs is None:
+        return None
+    details = getattr(usage, "output_tokens_details", None)
+    return inputs, outputs, getattr(details, "reasoning_tokens", 0) or 0
+
+
+def _response_metadata(span, event: Any) -> Optional[str]:
+    response = getattr(event, "response", event)
+    status = getattr(response, "status", None)
+    if status:
+        span.set_attribute("openai.response.status", status)
+    if status in ("failed", "cancelled") or getattr(event, "type", "") in ("response.failed", "error"):
+        # Do not copy the provider's error payload, which can contain user input.
+        span.status = "error"
+        span.error_message = "OpenAI response " + (status or "failed")
+    return getattr(response, "model", None)
+
+
 def _is_streaming(kwargs: dict) -> bool:
     return bool(kwargs.get("stream"))
 
@@ -41,28 +68,26 @@ def _is_streaming(kwargs: dict) -> bool:
 def instrument_openai(client: Any, tracer: Optional[Tracer] = None) -> Any:
     """Instrument an OpenAI (or AsyncOpenAI) client instance in place.
 
-    Wraps `client.chat.completions.create` and `client.embeddings.create`.
+    Wraps Chat Completions, Responses and embeddings when available.
     Returns the same client for convenience.
     """
-    instrument_create_method(
-        client,
-        "chat.completions.create",
-        system="openai",
-        operation="chat",
-        extract_model=_extract_model,
-        extract_usage=_extract_usage,
-        is_streaming=_is_streaming,
-        tracer=tracer,
-    )
-    if hasattr(client, "embeddings"):
+    for resource, operation in (
+        (getattr(getattr(client, "chat", None), "completions", None), "chat"),
+        (getattr(client, "embeddings", None), "embeddings"),
+        (getattr(client, "responses", None), "responses"),
+    ):
+        if not callable(getattr(resource, "create", None)):
+            continue
+        responses = operation == "responses"
         instrument_create_method(
-            client,
-            "embeddings.create",
+            resource,
+            "create",
             system="openai",
-            operation="embeddings",
+            operation=operation,
             extract_model=_extract_model,
-            extract_usage=_extract_usage,
-            is_streaming=lambda kwargs: False,
+            extract_usage=_response_usage if responses else _extract_usage,
+            is_streaming=_is_streaming if operation != "embeddings" else lambda kwargs: False,
             tracer=tracer,
+            response_metadata=_response_metadata if responses else None,
         )
     return client
