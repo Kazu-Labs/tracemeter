@@ -5,7 +5,7 @@
 
 **See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
 
-**Try 71 sample runs without an account or API key.** Run this from any directory with [uv](https://docs.astral.sh/uv/).
+**Try 71 sample runs without an account or API key.** Launch TraceMeter from any directory with [uv](https://docs.astral.sh/uv/), then choose **Explore sample data**.
 
 ```sh
 uvx --from "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip" tracemeter
@@ -24,9 +24,9 @@ These commands install the **GitHub preview** directly from the source archive. 
 **Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The new home screen, saved baselines and private result cards require 0.10.0 or later. Check your version with `python -m tracemeter --version`.
 <!-- /preview-only -->
 
-Choose **Explore sample data** to compare models, **Trace my application** for a command tailored to your script, or **Open previous runs** to return to your local data. Use `tracemeter start --no-open` to print the URL without opening a browser.
+Choose **Trace my application** for a command tailored to your script, or **Open previous runs** to return to your local data. Use `tracemeter start --no-open` to print the URL without opening a browser.
 
-[Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+[Try the demo](#try-the-dashboard) · [Compare runs](#learn-from-one-run) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ![TraceMeter compares 45 sample runs and projects $695 in monthly savings at 100,000 generation calls before showing a budget alert.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
@@ -36,7 +36,7 @@ Choose **Explore sample data** to compare models, **Trace my application** for a
 
 The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The home screen and `run --open` automatically choose a free port if 8765 is busy. Use `--port` to pick a specific port. The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
 
-**Want to see just one run?** Choose **Getting started → Try a priced example**. The sample shows why a reply costs $0.0045 and what 1,000 similar replies would cost. It uses fixed example rates, makes no requests to a model and leaves your database and budget unchanged.
+**Want to see just one run?** From the sample dashboard, choose **Getting started → Try a priced example**. The sample shows why a reply costs $0.0045 and what 1,000 similar replies would cost. It uses fixed example rates, makes no requests to a model and leaves your database and budget unchanged.
 
 **Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures.
 
@@ -67,7 +67,7 @@ In a local dashboard, **Delete…** removes one run. **Projects and data → Del
 
 ## Trace an existing Python script
 
-Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Stop the demo with Ctrl+C, then run your existing script through TraceMeter. Your script makes its usual provider calls, which may incur charges.
+Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Run your existing script in a second terminal. The launcher can stay open. Your script makes its usual provider calls, which may incur charges.
 
 ```sh
 tracemeter run --open app.py
@@ -133,7 +133,7 @@ with tm.span("first_run"):
     print(prepare())
 ```
 
-Stop the demo first. Run both commands in the same environment. If `tracemeter serve` is already waiting for the first trace, run just the first command in a second terminal.
+Run both commands in your app’s Python environment. If the launcher is already open, run only the first command in a second terminal, then choose **Projects and data → Local DB** in the dashboard.
 
 ```sh
 python first_run.py
@@ -166,7 +166,7 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 | Anthropic | Install `tracemeter[anthropic]` and wrap your client with `tm.instrument_anthropic(client)`. |
 | LiteLLM | Install `litellm` and `tracemeter`, then call `tm.instrument_litellm(litellm)`. |
 | LangChain or LlamaIndex | Add a callback handler to the framework you already use. |
-| OpenTelemetry | Send OTLP/HTTP traces to `http://127.0.0.1:8765/v1/traces`. |
+| OpenTelemetry | Start `tracemeter serve` and send OTLP/HTTP traces to `http://127.0.0.1:8765/v1/traces`. |
 | MCP | Run `tracemeter mcp` from an MCP client to query your local traces. |
 
 [Integration examples and setup instructions](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md) include async streaming, OpenTelemetry, and MCP configuration. The standard install includes FastAPI and Uvicorn for the dashboard. Existing `tracemeter[server]` installs still work. Provider SDKs are optional.
@@ -238,7 +238,7 @@ Run `tracemeter doctor` in your app environment to check your TraceMeter version
 | --- | --- |
 | Command missing or subcommand unrecognized | Try `python -m tracemeter --version` in the environment where you installed TraceMeter. Run the pip command at the top of this guide with the same Python interpreter. |
 | Dashboard is empty or shows only demo data | Choose **Projects and data** and open the correct database, or run `tracemeter serve`. Check `tracemeter where` in both environments and clear filters. |
-| Port 8765 is busy | Use `tracemeter run --open --port 0 app.py` to select a free port, or choose a fixed port with `--port 8766`. |
+| Port 8765 is busy | The launcher and `run --open` automatically try another port. For `serve` or `demo`, use `--port 0` and open the printed URL. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |
 | Price download failed | Check HTTPS access to `raw.githubusercontent.com`. Retry `prices enable` if the initial setup failed, or `prices refresh` if already enabled. |
 

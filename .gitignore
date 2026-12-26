@@ -220,4 +220,8 @@ __marimo__/
 
 # TraceMeter local data
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+/tracemeter.html
 .tracemeter/
