@@ -7,11 +7,15 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 Use Python 3.9+ in a virtual environment. For a demo with synthetic data, run the following commands. No API keys are needed.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.5.0"
+python -m pip install --upgrade "tracemeter[server]>=0.6.0"
 tracemeter demo
 ```
 
 Stop the demo with Ctrl+C. Run `tracemeter serve` to inspect real traces at http://127.0.0.1:8765. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
+
+## Trace a Python script without edits
+
+Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. Choose `--provider litellm` for the router. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 
 ## CI checks and offline reports
 

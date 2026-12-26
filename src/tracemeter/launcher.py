@@ -1,0 +1,140 @@
+"""Trace SDK clients created by a Python script or module in this process only."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import runpy
+import sys
+from contextlib import nullcontext
+from functools import wraps
+from importlib.machinery import PathFinder
+from pathlib import Path
+
+from tracemeter import instrument_anthropic, instrument_litellm, instrument_openai, span
+
+
+def add_command(subparsers):
+    parser = subparsers.add_parser(
+        "run",
+        help="Trace an existing Python script or module without changing its code",
+        description="Run Python with automatic tracing in this environment.",
+        epilog="Examples: tracemeter run app.py --verbose | tracemeter run --name eval python -m myapp",
+    )
+    parser.add_argument("--db", type=Path, help="Trace database for this command")
+    parser.add_argument("--name", help="Group calls under one named run")
+    parser.add_argument(
+        "--provider",
+        choices=["auto", "openai", "anthropic", "litellm"],
+        default="auto",
+        help="auto traces OpenAI and Anthropic. Choose litellm to trace its normalized calls instead.",
+    )
+    parser.add_argument("-m", "--module", action="store_true", help="Run a Python module")
+    parser.add_argument("program", nargs=argparse.REMAINDER, help="Script and its arguments")
+    parser.set_defaults(func=_run)
+
+
+def _wrap_constructor(cls, instrument):
+    original = cls.__init__
+    if getattr(original, "_tracemeter_auto", False):
+        return
+
+    @wraps(original)
+    def create(client, *args, **kwargs):
+        original(client, *args, **kwargs)
+        instrument(client)
+
+    create._tracemeter_auto = True
+    cls.__init__ = create
+
+
+def _instrument(module):
+    if module.__name__ == "litellm":
+        if callable(getattr(module, "completion", None)):
+            instrument_litellm(module)
+        return
+    if module.__name__ == "openai":
+        names, wrap = ("OpenAI", "AsyncOpenAI"), instrument_openai
+    else:
+        names, wrap = ("Anthropic", "AsyncAnthropic"), instrument_anthropic
+    for name in names:
+        cls = getattr(module, name, None)
+        if isinstance(cls, type):
+            _wrap_constructor(cls, wrap)
+
+
+class _SDKLoader:
+    """Delegate normal loading, then wrap clients before a from-import returns."""
+
+    def __init__(self, loader):
+        self.loader = loader
+
+    def create_module(self, spec):
+        return self.loader.create_module(spec)
+
+    def exec_module(self, module):
+        self.loader.exec_module(module)
+        _instrument(module)
+
+    def __getattr__(self, name):
+        return getattr(self.loader, name)
+
+
+class _SDKFinder:
+    def __init__(self, names):
+        self.names = names
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname not in self.names:
+            return None
+        spec = PathFinder.find_spec(fullname, path, target)
+        if spec and hasattr(spec.loader, "exec_module"):
+            spec.loader = _SDKLoader(spec.loader)
+        return spec
+
+
+def _install(provider):
+    # Do not import optional SDKs just to instrument them. Importing an SDK
+    # can read application settings before the user's script configures them.
+    names = {"openai", "anthropic"} if provider == "auto" else {provider}
+    for name in names:
+        if sys.modules.get(name) is not None:
+            _instrument(sys.modules[name])
+    sys.meta_path.insert(sys.meta_path.index(PathFinder), _SDKFinder(names))
+
+
+def _run(args):
+    argv = list(args.program)
+    if argv[:1] == ["--"]:
+        argv.pop(0)
+    if not args.module and argv[:1] in (["python"], ["python3"]):
+        argv.pop(0)
+        if argv[:1] == ["-m"]:
+            args.module = True
+            argv.pop(0)
+    if not argv or argv[0].startswith("-"):
+        print(
+            "Usage: tracemeter run [options] script.py [args] or tracemeter run -m module [args]",
+            file=sys.stderr,
+        )
+        return 2
+    if not args.module and not Path(argv[0]).is_file():
+        print(f"Python script not found: {argv[0]}", file=sys.stderr)
+        return 2
+    if args.db:
+        os.environ["TRACEMETER_DB_PATH"] = str(args.db.resolve())
+
+    # This is the console entry point. Only the launched interpreter changes.
+    sys.argv = argv
+    sys.path.insert(0, str(Path.cwd() if args.module else Path(argv[0]).resolve().parent))
+    _install(args.provider)
+    with span(args.name) if args.name else nullcontext():
+        try:
+            if args.module:
+                runpy.run_module(argv[0], run_name="__main__", alter_sys=True)
+            else:
+                runpy.run_path(argv[0], run_name="__main__")
+        except SystemExit as exc:
+            if exc.code is not None and exc.code != 0:
+                raise
+    return 0

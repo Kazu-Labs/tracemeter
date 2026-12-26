@@ -2,6 +2,25 @@
 
 [Start with the local demo](../README.md#try-the-dashboard) or connect an existing application below. Use the same Python environment and database for your app and `tracemeter serve`. Run the dashboard in a separate terminal, then refresh it after recording a trace. Model requests use your provider account and may incur charges.
 
+## Run without code changes
+
+Install `python -m pip install --upgrade "tracemeter[server]>=0.6.0"` in the same environment as your Python application. Your application still needs its usual SDKs and credentials. TraceMeter uses the Python interpreter from this environment.
+
+| Existing command | With tracing |
+| --- | --- |
+| `python app.py --limit 5` | `tracemeter run app.py --limit 5` |
+| `python -m jobs.evaluate` | `tracemeter run -m jobs.evaluate` |
+| `python batch.py` | `tracemeter run --db batch.db --name batch -- python batch.py` |
+| `python router.py` using LiteLLM | `tracemeter run --provider litellm router.py` |
+
+- **What gets traced.** The default wraps new OpenAI and Anthropic clients when the SDK is imported. It covers Chat Completions, Responses, embeddings and Anthropic Messages through their supported `create` methods. Async and streaming calls use the same wrappers as manual instrumentation. Use `--provider openai` or `--provider anthropic` to narrow collection.
+- **LiteLLM.** Select `--provider litellm` to trace `completion` and `acompletion` at the router. This disables automatic wrapping of the underlying SDK clients to avoid double counting.
+- **Grouping.** By default, each standalone model call appears as a separate trace. Use `--name` for a finite job to group calls under one timed root. That root includes startup and other Python work. Existing explicit spans keep their nesting.
+- **Scope.** Pass launcher options before your script. The launcher forwards script arguments and exit codes. It only instruments this Python process. It does not install startup files, change the source, instrument subprocesses or intercept raw HTTP. For worker pools, start each worker through the launcher or use the Python SDK inside the worker.
+- **Data.** `--db` sets `TRACEMETER_DB_PATH` for the launched command. Open the same file with `tracemeter serve --db batch.db`. Exceptions can include sensitive details. Review raw exports before sharing.
+
+[Try the offline example](../README.md#trace-an-existing-python-script) with a simulated OpenAI response.
+
 ## Anthropic
 
 Install `python -m pip install "tracemeter[server,anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.
@@ -24,7 +43,7 @@ The wrapper supports `messages.create` on both `Anthropic` and `AsyncAnthropic`.
 
 ## OpenAI streaming
 
-Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.4.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
+Install `python -m pip install --upgrade "tracemeter[server,openai]>=0.6.0"` and set `OPENAI_API_KEY`. Wrap an `OpenAI` or `AsyncOpenAI` client once to trace Responses, Chat Completions, and embeddings.
 
 ### Responses
 

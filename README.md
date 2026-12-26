@@ -5,7 +5,7 @@
 
 **Track LLM costs, latency, and failures locally.** Compare runs, estimate the cost of switching models, and set a spending alert. TraceMeter records traces in local SQLite and serves a dashboard on your machine. You can start without a collector, account, or API key.
 
-[Try the demo](#try-the-dashboard) · [Record a run](#record-your-first-run) · [Connect your client](#connect-your-model-client) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+[Try the demo](#try-the-dashboard) · [Trace a script](#trace-an-existing-python-script) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ![TraceMeter compares 45 sample runs, estimates a 94% cost reduction for the same tokens on GPT-4o mini, and shows a monthly budget warning.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
@@ -16,7 +16,7 @@
 Use Python 3.9+ in a virtual environment. The same install command upgrades an existing dashboard.
 
 ```sh
-python -m pip install --upgrade "tracemeter[server]>=0.5.0"
+python -m pip install --upgrade "tracemeter[server]>=0.6.0"
 tracemeter demo
 ```
 
@@ -35,9 +35,31 @@ Open the URL printed in your terminal, usually [http://127.0.0.1:8765](http://12
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
 | Which step costs the most? | In **Costs**, choose By step. To compare two specific runs, check both in **Traces** and select **Compare**. |
 
+## Trace an existing Python script
+
+Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Stop the demo with Ctrl+C, then run your existing script through TraceMeter. Your script makes its usual provider calls, which may incur charges.
+
+```sh
+tracemeter run app.py
+tracemeter serve
+```
+
+Use `tracemeter run --name orders python -m my_app` to group calls under one run. Arguments after the script or module go to your program. For LiteLLM, use `tracemeter run --provider litellm app.py`. [Launcher details](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#run-without-code-changes) cover supported clients and process boundaries.
+
+**Try it without an API key.** Save [offline.py](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/examples/offline.py) in an empty directory. It uses the OpenAI SDK with a simulated local reply and synthetic usage. Run these commands there, then open `tracemeter.html` in your browser.
+
+```sh
+python -m pip install --upgrade "tracemeter[openai]>=0.6.0"
+tracemeter run --db run.db --name orders offline.py
+tracemeter check --db run.db --max-cost 0.01
+tracemeter report --db run.db
+```
+
+![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif)
+
 ## Record your first run
 
-Stop the demo with Ctrl+C. Save this as `first_run.py` in your project. A **trace** is one run. Each timed step is a **span**.
+To time your own Python functions, save this as `first_run.py` in your project. A **trace** is one run. Each timed step is a **span**.
 
 ```python
 import tracemeter as tm
@@ -61,7 +83,7 @@ Open **first_run** and expand **prepare** to see the timing and span attributes.
 
 ## Connect your model client
 
-For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.5.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
+For OpenAI, install `python -m pip install --upgrade "tracemeter[server,openai]>=0.6.0"` and set `OPENAI_API_KEY` in your environment. This example makes a paid request. If you already have a client, wrap it once before calling it.
 
 ```python
 from openai import OpenAI
@@ -132,7 +154,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 | Symptom | What to check |
 | --- | --- |
-| Command missing or `prices` unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.5.0 or later. |
+| Command missing or subcommand unrecognized | Activate the environment where you installed TraceMeter. Repeat the upgrade command above and check `tracemeter --version` for 0.6.0 or later. |
 | Dashboard is empty or shows only demo data | Stop the demo, run `tracemeter serve`, and refresh. Check `tracemeter where` in both environments and clear filters. |
 | Port 8765 is busy | Start `tracemeter serve --port 8766` and open the new address. |
 | Missing streaming cost | Request usage from your provider and consume the entire stream. Check the span for model and token counts. |
