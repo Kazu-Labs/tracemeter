@@ -129,6 +129,34 @@ export function wireTrace(box, { trace_id, spans, review, management }) {
     add("Delete…", () => confirmDelete(run), "plain remove-run");
 }
 
+function priceNote(attrs) {
+  const src = attrs["tracemeter.price.source"];
+  if (src === "provider") return "<small>Cost reported by provider</small>";
+  const source = new Map([
+    ["bundled", "Bundled rates"],
+    ["feed", "Downloaded rates"],
+    ["custom", "Custom rates"],
+  ]).get(src);
+  if (!source) return "";
+  const date = attrs["tracemeter.price.as_of"];
+  const labels = [
+    source,
+    date && date !== "unspecified" ? esc(date) : "",
+    attrs["tracemeter.batch"] ? "Batch" : "",
+  ];
+  for (const [key, label] of [
+    ["input_tokens", "input"],
+    ["cache_read.input_tokens", "cached"],
+    ["cache_creation.input_tokens", "cache writes"],
+    ["output_tokens", "output"],
+  ]) {
+    const value = attrs["gen_ai.usage." + key];
+    if (Number.isSafeInteger(value) && value > 0)
+      labels.push(count(value) + " " + label);
+  }
+  return "<small>" + labels.filter(Boolean).join(" · ") + "</small>";
+}
+
 function takeaway(spans, measurements, total) {
   const missing = measurements.findIndex((m) => m.unpriced);
   let title, hint, index;
@@ -137,8 +165,12 @@ function takeaway(spans, measurements, total) {
     const a = spans[missing].attributes;
     const usage =
       m.model_call &&
-      a["gen_ai.usage.input_tokens"] == null &&
-      a["gen_ai.usage.output_tokens"] == null;
+      (a["gen_ai.usage.input_tokens"] == null ||
+        (a["gen_ai.usage.output_tokens"] == null &&
+          !["embedding", "embeddings"].includes(a["gen_ai.operation.name"]) &&
+          !String(a["gen_ai.request.model"] || "")
+            .toLowerCase()
+            .includes("embed")));
     title = usage ? "Missing token usage" : "Missing price";
     hint = usage
       ? "Request token usage from your provider and read streams to the end."
@@ -244,6 +276,7 @@ export function waterfall(
   <span class="track"><b style="left:${left}%;width:${width}%"></b></span>
   <span>${ms(latency(s))}</span><span>${cost}</span></summary>
   ${s.error_message ? `<div class="bad">${esc(s.error_message)}</div>` : ""}
+  ${priceNote(attrs)}
   <pre>${esc(JSON.stringify(s, null, 2))}</pre></details>`;
    })
    .join("")}`;

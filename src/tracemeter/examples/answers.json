@@ -1,0 +1,10 @@
+[
+  {"id":"1","model":"sample-small","answer":"7","cost_usd":0.0002,"latency_ms":200},
+  {"id":"2","model":"sample-small","answer":"Kyoto","cost_usd":0.0003,"latency_ms":310},
+  {"id":"3","model":"sample-small","answer":"ICE","cost_usd":0.0002,"latency_ms":210},
+  {"id":"4","model":"sample-small","answer":"January","cost_usd":0.0003,"latency_ms":250},
+  {"id":"1","model":"sample-large","answer":"7","cost_usd":0.002,"latency_ms":410},
+  {"id":"2","model":"sample-large","answer":"Tokyo","cost_usd":0.003,"latency_ms":550},
+  {"id":"3","model":"sample-large","answer":"ICE","cost_usd":0.002,"latency_ms":510},
+  {"id":"4","model":"sample-large","answer":"January","cost_usd":0.003,"latency_ms":580}
+]

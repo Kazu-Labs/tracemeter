@@ -55,6 +55,28 @@ def check(url):
         find('nav a[href="#overview"]').click()
         find("#tour a").click()
         expect(find("#advice")).to_contain_text("gpt-4o-mini")
+        expect(find("#advice")).to_contain_text("potential savings")
+        page.click("#quality")
+        expect(find("#bestModel")).to_contain_text("sample-large")
+        find("#minimum").press("Home")
+        expect(find("#bestModel")).to_contain_text("sample-small")
+        find("#resultsFile").set_input_files(
+            {"name": "broken.json", "mimeType": "application/json", "buffer": b"{}"}
+        )
+        expect(find("#fileMessage")).to_contain_text("Could not load")
+        find("#resultsFile").set_input_files(
+            {
+                "name": "report.json",
+                "mimeType": "application/json",
+                "buffer": b'{"cases":1,"minimum":90,"models":[{"model":"test","passed":1,"median_ms":5,"cost_per_1000":0.2}]}',
+            }
+        )
+        expect(find("#caseCount")).to_contain_text("Your results")
+        expect(find("#bestModel")).to_contain_text("test is")
+        page.set_viewport_size({"width": 320, "height": 720})
+        assert find("dialog").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        page.set_viewport_size({"width": 1280, "height": 720})
+        page.keyboard.press("Escape")
         expect(find("#sample")).to_contain_text("45 of 45")
         expect(find("#projection")).to_contain_text("$35.20")
         find("#volume").fill("0")

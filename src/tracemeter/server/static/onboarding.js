@@ -1,4 +1,4 @@
-import { $, icon, esc } from "./ui.js";
+import { $, icon, esc, get } from "./ui.js";
 import { open, pricedExample } from "./details.js";
 
 const demo = document.body.dataset.budgetScope === "demo";
@@ -53,6 +53,11 @@ export function connect() {
     `
     <div class="setup-flow">
       <p>Open a second terminal and activate your app’s Python environment.</p>
+      <div class="setup-check" id="setupCheck" hidden>
+        <div id="detected"></div>
+        <button id="offlineTest">Test capture offline</button>
+        <small role="status" id="offlineResult"></small>
+      </div>
       <h3>1. Install TraceMeter <small>${esc(version)} · ${esc(source)}</small></h3>
       <p>Skip this step if you already have this version.${location}</p>
       ${snippet(install)}
@@ -65,15 +70,23 @@ export function connect() {
           <span class="control"><select id="client">
             <option value="auto">OpenAI or Anthropic</option>
             <option value="litellm">LiteLLM</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="ollama">Ollama</option>
+            <option value="bedrock">AWS Bedrock</option>
+            <option value="langchain">LangChain</option>
+            <option value="llamaindex">LlamaIndex</option>
           </select>${icon("down")}</span>
         </label>
       </div>
       <p id="fileHint" class="bad" hidden>Enter a .py file path. Leave out quotes, commands and arguments.</p>
+      <p id="providerHelp"></p>
       <div id="runCommand">${snippet("")}</div>
-      <p>Run from your app folder to see a live trace in a new tab. Your script makes its usual API calls and may incur charges.</p>
-      <details><summary>Check setup without making a call</summary>
+      <p>Run from your app folder and check the dashboard for new traces. Your script makes its usual API calls and may incur charges.</p>
+      <div id="captureStatus" role="status" hidden></div>
+      <details><summary>Check your app’s Python environment</summary>
         <p>Check your version, client, database and pricing offline.</p>
-        ${snippet("python -m tracemeter doctor")}
+        ${snippet("python -m tracemeter doctor --test")}
       </details>
     </div>`,
   );
@@ -87,16 +100,45 @@ export function connect() {
     $("#fileHint").hidden = valid;
     file.setAttribute("aria-invalid", String(!valid));
     run.hidden = !valid;
-    const provider = client.value === "litellm" ? " --provider litellm" : "";
+    const help = {
+      auto: "Use OpenAI or Anthropic clients created in this Python process.",
+      litellm: "Use completion or acompletion through LiteLLM.",
+      gemini:
+        "Use google-genai Client with generate_content or generate_content_stream.",
+      openrouter:
+        "Use an OpenAI client pointed at OpenRouter. Reported request cost takes precedence.",
+      ollama:
+        "Use ollama.chat or generate. Local compute requires a custom rate for cost estimates.",
+      bedrock: "Use boto3’s bedrock-runtime client with converse.",
+      langchain: "Add the TraceMeter callback from the LangChain guide.",
+      llamaindex: "Register the TraceMeter handler from the LlamaIndex guide.",
+    };
+    const framework = ["langchain", "llamaindex"].includes(client.value);
+    $("#providerHelp").textContent = help[client.value];
+    if (framework) {
+      const link = document.createElement("a");
+      link.href =
+        "https://github.com/Kazu-Labs/tracemeter/blob/main/docs/integrations.md#" +
+        client.value;
+      link.textContent = "Open guide";
+      link.target = "_blank";
+      link.rel = "noopener";
+      $("#providerHelp").append(" ", link);
+    }
+    const provider =
+      client.value === "auto" ? "" : " --provider " + client.value;
     const arg = path.includes(" ") || path.includes("\\") ? `"${path}"` : path;
     run.querySelector("pre").textContent = valid
-      ? `python -m tracemeter run --open --port 0${provider} ${arg}`
+      ? framework
+        ? `python ${arg}`
+        : `python -m tracemeter run --open --port 0${provider} ${arg}`
       : "";
     run.querySelector("button").textContent = "Copy";
   }
   file.onfocus = () => file.select();
   file.oninput = client.onchange = update;
   update();
+  if (document.body.dataset.managed === "true") checkSetup();
 }
 
 function guide() {
@@ -164,4 +206,69 @@ if (demo) {
     $("#status").value = "error";
     location.hash = "traces";
   };
+}
+
+async function checkSetup() {
+  const box = $("#setupCheck"),
+    status = $("#captureStatus"),
+    button = $("#offlineTest"),
+    result = $("#offlineResult");
+  box.hidden = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      const test = await get("setup/test");
+      result.textContent = test.passed
+        ? "Sample priced and read back in memory. No API call."
+        : "Sample capture failed. Run doctor --test.";
+    } catch {
+      result.textContent = "Reconnect to the dashboard and retry.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+  let setup;
+  try {
+    setup = await get("setup");
+  } catch {
+    result.textContent = "Use tracemeter doctor --test in your terminal.";
+    return;
+  }
+  if (!box.isConnected) return;
+  $("#detected").innerHTML =
+    `<strong>Dashboard environment · Python ${esc(setup.python)}</strong>
+  <small>${esc(setup.clients.join(", ") || "No optional clients detected here. Check your app environment separately.")}</small>
+  <small>${esc(setup.pricing)}</small>`;
+  if (document.body.dataset.workspace !== "true") return;
+  status.hidden = false;
+  status.textContent = "Waiting for a new run in Local DB…";
+  async function poll() {
+    if (!status.isConnected || !$("dialog").open) return;
+    try {
+      const response = await fetch("/capture?since=" + setup.since);
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (data.id) {
+        status.innerHTML = "<strong></strong>";
+        status.querySelector("strong").textContent = data.calls
+          ? `${data.calls} model call${data.calls === 1 ? "" : "s"} captured · ${data.priced} priced`
+          : "Timing recorded";
+        if (!data.calls)
+          status.append(
+            " · No model calls yet. Check the selected client and interpreter.",
+          );
+        if (data.calls > data.priced)
+          status.append(" · Check token usage and model rates.");
+        const link = document.createElement("a");
+        link.href = "/space/local/#traces?run=" + encodeURIComponent(data.id);
+        link.textContent = "Inspect run";
+        status.append(" ", link);
+      }
+    } catch {
+      status.textContent =
+        "Check your database with tracemeter doctor. Retrying…";
+    }
+    setTimeout(poll, 2000);
+  }
+  poll();
 }

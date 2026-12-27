@@ -1,6 +1,7 @@
 """Loopback launcher. Each project has its own app, SQLite connection and URL."""
 
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
+import sqlite3
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -37,6 +38,27 @@ def workspace(root=None):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+    @app.get("/capture")
+    def capture(since: float):
+        # Never count a simulated call or create a new file during onboarding.
+        if not local_path.is_file():
+            return {}
+        try:
+            with closing(SqliteStore(local_path, read_only=True)) as store:
+                rows = store.list_traces(start_after=since, limit=1)
+                if not rows:
+                    return {}
+                run = rows[0]
+                detail = store.trace_detail(run["trace_id"])
+                calls = [m for m in detail["measurements"] if m["model_call"]]
+                return dict(
+                    id=run["trace_id"],
+                    calls=len(calls),
+                    priced=sum(m["known_cost"] is not None for m in calls),
+                )
+        except sqlite3.Error:
+            return JSONResponse({"error": "Database unavailable"}, 503)
 
     @app.get("/projects")
     def choices():

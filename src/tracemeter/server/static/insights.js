@@ -1,6 +1,7 @@
 import { $, esc, count, icon, money, ms } from "./ui.js";
 
 import { detail } from "./details.js";
+import { quality } from "./quality.js";
 
 const pct = (n) => Number((100 * n).toFixed(1)) + "%";
 const summaryMoney = (n) => (n >= 0.01 ? "$" + n.toFixed(2) : money(n));
@@ -101,7 +102,7 @@ function simulator({ sources, rates, skipped }) {
       <input id="monthlyCalls" type="text" inputmode="numeric" autocomplete="off" placeholder="Use recorded calls" />
     </label>
     <div id="estimate" aria-live="polite"></div>
-    <small>Uses average recorded cost and token counts per call. Alternatives use current rates. Quality and speed may differ. No model calls are made.</small>
+    <small>Uses average recorded cost and token counts per call. Alternatives use standard text rates without cache, batch or context discounts. Quality and speed may differ. No model calls are made.</small>
     ${skipped ? `<small>${plural(skipped, "call")} excluded across models because cost or token data is missing.</small>` : ""}`,
   );
   const from = $("#fromModel"),
@@ -266,7 +267,7 @@ export function renderInsights(data, showTraces) {
   // Suggestions cover the full date range. Open the task containing all
   // suggested calls, or the combined view when they span several tasks.
   advice(
-    data.recommendations,
+    data,
     (item) => {
       const task = $("#task");
       const index = data.pipelines.findIndex((p) =>
@@ -299,7 +300,7 @@ function recommendation(item) {
     case "switch":
       return [
         `Compare ${item.target} with ${item.model}`,
-        `Estimated savings of ${money(item.saved)} across ${plural(item.calls, "call")} at the same token counts. Check quality before switching.`,
+        `Reprice ${plural(item.calls, "call")} using standard text rates. Speed and quality may change.`,
         "See estimate",
       ];
     case "input":
@@ -341,30 +342,66 @@ function recommendation(item) {
   }
 }
 
-function advice(items, preview, showTraces) {
+function advice(
+  { recommendations: items, totals, potential_savings: savings },
+  preview,
+  showTraces,
+) {
   const box = $("#advice");
-  box.hidden = !items?.length;
-  if (box.hidden) return;
-  box.innerHTML = `<div aria-live="polite"><strong></strong><p></p></div>
-    <div class="actions"><button id="explore"></button>
-    ${items.length > 1 ? `<button class="plain" id="nextTip" aria-label="Next recommendation"><span></span>${icon("right")}</button>` : ""}</div>`;
-  function show(i) {
-    const item = items[i];
-    const [headline, explanation, action] = recommendation(item);
-    box.querySelector("strong").textContent = headline;
-    box.querySelector("p").textContent = explanation;
-    $("#explore").textContent = action;
-    $("#explore").onclick = () => {
+  box.hidden = false;
+  const priced = totals.calls
+    ? `${pct(totals.priced_calls / totals.calls)} priced · ${count(totals.priced_calls)} of ${plural(totals.calls, "call")}`
+    : "No model calls recorded";
+  const spend = totals.measured
+    ? `${money(totals.cost_usd)} known spend`
+    : "No cost data";
+  const headline =
+    savings > 0
+      ? `${money(savings)} in potential savings`
+      : "Review your workload";
+  const expand = box.querySelector("details")?.open;
+  box.innerHTML = `<div class="heading"><div><small>${spend} · ${priced}</small><h2>${headline}</h2></div><button id="quality">Compare quality</button></div>
+ ${savings ? "<p>One alternative per recorded model at the same token counts. Only model switches contribute to this estimate.</p>" : ""}
+ <div id="primaryTip"></div>
+ ${items.length > 1 ? `<details><summary>${plural(items.length - 1, "more finding")}</summary><div id="otherTips"></div></details>` : ""}`;
+  $("#quality").onclick = quality;
+  if (!items.length)
+    $("#primaryTip").innerHTML =
+      "<p>No savings identified yet. Record more comparable runs with token usage and prices.</p>";
+  if (expand && box.querySelector("details"))
+    box.querySelector("details").open = true;
+  const verify = {
+    switch: "Compare the same cases against your quality threshold.",
+    input:
+      "Trim unnecessary context and check the token count against a baseline.",
+    repeat:
+      "Check for retries before reusing results. Compare the call count after the change.",
+    spike: "Compare this run with the last success and check the largest step.",
+    regression: "Re-run the same batch and compare it with the baseline.",
+  };
+  items.forEach((item, i) => {
+    const [title, description, action] = recommendation(item);
+    const el = document.createElement("div");
+    el.className = "opportunity";
+    const impact =
+      item.kind === "switch"
+        ? money(item.saved) + " estimated"
+        : item.cost != null
+          ? money(item.cost) + " affected"
+          : item.kind === "spike"
+            ? money(item.latest) + " latest"
+            : "";
+    el.innerHTML = `<div><strong>${esc(title)}</strong><p>${esc(description)}</p><small>${esc(verify[item.kind])}</small></div>
+ <div class="tip-action"><strong>${impact}</strong><button>${esc(action)}</button></div>`;
+    const btn = el.querySelector("button");
+    if (!i) btn.id = "explore";
+    btn.onclick = () => {
       if (item.kind === "switch") preview(item);
       else if (item.trace_id) detail(item);
       else showTraces(item.name, false);
     };
-    if (items.length > 1) {
-      $("#nextTip span").textContent = `${i + 1} of ${items.length}`;
-      $("#nextTip").onclick = () => show((i + 1) % items.length);
-    }
-  }
-  show(0);
+    $(i ? "#otherTips" : "#primaryTip").append(el);
+  });
 }
 
 function taskCost(pipelines, selectScope) {

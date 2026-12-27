@@ -35,6 +35,8 @@ def alternative(sources, rates):
         targets = {
             "openai": [model + "-mini", model + "-nano", "gpt-4o-mini"],
             "anthropic": ["claude-haiku-4-5"],
+            "gemini": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+            "bedrock": ["amazon.nova-lite-v1:0"],
         }.get(provider, [])
         for name in targets:
             rate = prices.get((provider, name))
@@ -71,7 +73,7 @@ class Signals:
             if not generation(model, row["operation"]):
                 continue
             if valid(row["inputs"]):
-                self.inputs[name, model].append((row["inputs"], row["trace_id"]))
+                self.inputs[name, model].append((row["inputs"], row["trace_id"], row["cost"]))
             if valid(row["cost"]) and not row["unknown"]:
                 steps[row["name"], model].append(row["cost"])
         for (step, model), costs in steps.items():
@@ -90,8 +92,8 @@ class Signals:
     def results(self, pipelines, sources, rates):
         large = None
         for (name, model), calls in self.inputs.items():
-            peak, trace_id = max(calls)
-            sizes = [size for size, _ in calls]
+            peak, trace_id, cost = max(calls, key=lambda row: row[0])
+            sizes = [row[0] for row in calls]
             typical = median(sizes)
             if peak >= 8000 or (len(sizes) >= 5 and peak >= max(1000, 2 * typical)):
                 if not large or peak > large["peak"]:
@@ -100,6 +102,7 @@ class Signals:
                         name=name,
                         trace_id=trace_id,
                         model=model,
+                        cost=cost,
                         peak=peak,
                         median=typical,
                     )
@@ -117,4 +120,5 @@ class Signals:
                         latest=latest,
                         median=typical,
                     )
-        return [s for s in (self.spike, self.repeated, large, alternative(sources, rates)) if s]
+        switches = [alternative([src], rates) for src in sources]
+        return [s for s in (self.spike, self.repeated, large, *switches) if s]

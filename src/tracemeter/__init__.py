@@ -22,6 +22,12 @@ from tracemeter.tracer import Tracer, get_default_tracer, trace
 from tracemeter.pricing.engine import compute_cost
 from tracemeter.integrations.openai_wrap import instrument_openai
 from tracemeter.integrations.anthropic_wrap import instrument_anthropic
+from tracemeter.integrations.providers import (
+    instrument_gemini,
+    instrument_ollama,
+    instrument_bedrock,
+    instrument_openrouter,
+)
 from tracemeter.integrations.litellm_wrap import instrument_litellm
 
 try:
@@ -43,6 +49,10 @@ __all__ = [
     "instrument_openai",
     "instrument_anthropic",
     "instrument_litellm",
+    "instrument_gemini",
+    "instrument_openrouter",
+    "instrument_ollama",
+    "instrument_bedrock",
 ]
 
 

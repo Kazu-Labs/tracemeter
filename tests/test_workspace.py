@@ -144,3 +144,28 @@ def test_running_project_does_not_redirect_local_data(tmp_path, monkeypatch):
                 client.get("/space/p-orders/api/changes").json()
                 == client.get("/api/changes").json()
             )
+
+
+def test_setup_confirms_only_new_local_calls(tmp_path, monkeypatch):
+    path = tmp_path / "local.db"
+    monkeypatch.setenv("TRACEMETER_DB_PATH", str(path))
+    with TestClient(workspace(), base_url=URL) as client:
+        info = client.get("/space/sample/api/setup").json()
+        assert info["python"] and str(path) not in str(info)
+        assert client.get("/space/sample/api/setup/test").json() == {"passed": True}
+        capture = "/capture?since=" + str(info["since"])
+        assert client.get(capture).json() == {}
+        assert not path.exists()
+        seed(path)
+        assert client.get(capture).json() == {}
+        with closing(SqliteStore(path)) as store:
+            store.write_span(
+                Span(
+                    "private",
+                    "abc",
+                    start_time=info["since"] + 1,
+                    end_time=info["since"] + 2,
+                    attributes={"gen_ai.request.model": "custom", "tracemeter.cost.usd": 0},
+                )
+            )
+        assert client.get(capture).json() == {"id": "abc", "calls": 1, "priced": 1}

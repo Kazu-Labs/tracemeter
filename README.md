@@ -3,7 +3,7 @@
 [![CI](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml/badge.svg)](https://github.com/Kazu-Labs/tracemeter/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tracemeter.svg)](https://pypi.org/project/tracemeter/)
 
-**See where your Python app spends money and time on model calls.** TraceMeter records runs in local SQLite. Inspect a failed step, estimate monthly costs on a different model, or catch a cost increase in CI.
+**Find expensive AI calls and check whether a cheaper model still works.** TraceMeter records Python and Node.js workloads in local SQLite. See what each task costs, inspect failures and catch regressions before merging.
 
 **Try 71 sample runs without an account or API key.** Launch TraceMeter from any directory with [uv](https://docs.astral.sh/uv/), then choose **Explore sample data**.
 
@@ -21,12 +21,12 @@ python -m tracemeter
 <!-- preview-only -->
 These commands install the **GitHub preview** directly from the source archive. No Git installation required. From a checkout, use `uvx --from . tracemeter` or `python -m pip install .`.
 
-**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The new home screen, saved baselines and private result cards require 0.10.0 or later. Check your version with `python -m tracemeter --version`.
+**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The evaluation tools, expanded pricing and additional providers require 0.11.0 or later. Check your version with `python -m tracemeter --version`.
 <!-- /preview-only -->
 
-Choose **Trace my application** for a command tailored to your script, or **Open previous runs** to return to your local data. Use `tracemeter start --no-open` to print the URL without opening a browser.
+Choose **Trace my application** for an offline capture test and a command tailored to your script. Leave the dialog open to confirm new calls in Local DB. Choose **Open previous runs** to return to your data. Use `tracemeter start --no-open` to print the URL without opening a browser.
 
-[Try the demo](#try-the-dashboard) · [Compare runs](#learn-from-one-run) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
+[Try the demo](#try-the-dashboard) · [Compare quality](#compare-quality-and-cost) · [Compare runs](#learn-from-one-run) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [Node.js](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ![TraceMeter compares 45 sample runs and projects $695 in monthly savings at 100,000 generation calls before showing a budget alert.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
 
@@ -54,6 +54,18 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
 | Which step costs the most? | Open a successful priced run and choose **Review step** to inspect its highest cost. For totals, choose **Costs → By step**. To compare two specific runs, check both in **Traces** and select **Compare**. |
 
+### Compare quality and cost
+
+Open **Insights** to see how many calls have prices and which model change could save the most. **See estimate** opens the simulator. Repeated steps, unusually large inputs and cost spikes link to runs you can inspect. These findings may overlap, so only model switches count toward estimated savings.
+
+In **Compare quality**, move the minimum pass rate from 90% to 75%. The cheaper sample model now qualifies. Try this from any directory to see the same example in your terminal.
+
+```sh
+tracemeter evaluate --example
+```
+
+To compare your own answers, run `tracemeter evaluate --init evaluation`, edit the two JSON files and follow the [evaluation guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/evaluation.md). The offline scorer uses exact matches. The optional live OpenAI runner previews estimated costs and requires explicit approval before sending prompts.
+
 ### Learn from one run
 
 1. Open a successful run in **Traces**. See its cost, model calls, tokens and elapsed time. For a fully priced run, the monthly estimate scales that run to 10,000 similar runs. A cheaper model suggestion keeps other costs unchanged and assumes the same token counts. Test quality, features and latency before switching.
@@ -67,7 +79,7 @@ In a local dashboard, **Delete…** removes one run. **Projects and data → Del
 
 ## Trace an existing Python script
 
-Already using OpenAI or Anthropic? Install TraceMeter in the same environment as your app. Run your existing script in a second terminal. The launcher can stay open. Your script makes its usual provider calls, which may incur charges.
+Using OpenAI or Anthropic? The default launcher detects both. For Gemini, Bedrock, OpenRouter, Ollama or LiteLLM, select a client under **Trace my application**. Install TraceMeter in the same environment as your app. Run your existing script in a second terminal. The launcher can stay open. Your script makes its usual provider calls, which may incur charges.
 
 ```sh
 tracemeter run --open app.py
@@ -163,6 +175,11 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 
 | Integration | How to start |
 | --- | --- |
+| Gemini | Use `--provider gemini` with `google-genai` on Python 3.10+. |
+| OpenRouter | Use `--provider openrouter` with your OpenAI-compatible client. |
+| Ollama | Use `--provider ollama` for local chat and generation. Add your own pricing for local compute. |
+| Amazon Bedrock | Use `--provider bedrock` with boto3 Bedrock Runtime Converse. |
+| Node.js and Vercel AI SDK | Install the [local JavaScript package with TypeScript declarations](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js). |
 | Anthropic | Install `tracemeter[anthropic]` and wrap your client with `tm.instrument_anthropic(client)`. |
 | LiteLLM | Install `litellm` and `tracemeter`, then call `tm.instrument_litellm(litellm)`. |
 | LangChain or LlamaIndex | Add a callback handler to the framework you already use. |
@@ -183,7 +200,7 @@ Known spend sums recorded prices. Projections exclude runs with missing costs an
 
 ## Check costs in CI and share results
 
-Compare two recorded batches before merging a change. Use the same workload in each. The comparison shows average cost, median latency, P95 latency and error rate. Add limits to fail CI on a regression.
+Compare two recorded batches before merging a change. Use the same workload in each. The comparison shows average cost and tokens per run, median latency, P95 latency and error rate. The [GitHub Action](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/ci.md#pull-request-comparisons) writes an aggregate job summary and optionally updates a PR comment. Add limits to fail CI on a regression.
 
 ```sh
 tracemeter compare --db current.db --baseline previous.db
@@ -220,7 +237,7 @@ The first command downloads [LiteLLM’s community price feed](https://github.co
 - **To refresh now**, run `tracemeter prices refresh`. For scripts that exit before a background download can finish, schedule this command daily after enabling updates.
 - **To turn it off**, run `tracemeter prices disable`. The cache stays under `~/.tracemeter/pricing/`. Set `TRACEMETER_PRICING_PATH` to your own JSON file in the bundled format to override both sources.
 
-Prices are estimates in USD based on reported token usage. Check provider rates before making billing decisions. Prompt caching, batch discounts, and long-context tiers can change the amount billed.
+Estimates use reported token counts, including cache reads and writes, explicit batch rates and long-context tiers when available. Check the source and dates with `tracemeter prices history`. The [pricing guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/pricing.md) covers custom contracts, historical quotes and limits. Confirm billing decisions with your provider.
 
 ## Working with local data
 
@@ -232,7 +249,7 @@ Prices are estimates in USD based on reported token usage. Check provider rates 
 
 ## Troubleshooting
 
-Run `tracemeter doctor` in your app environment to check your TraceMeter version, Python, installed SDKs, database access, pricing and dashboard dependencies. Add `--project support` or `--db run.db` to check a specific database. The checks work offline and make no model calls. Use `--json` for automation. An unavailable database or invalid price table returns exit code 1. Missing optional packages include install instructions.
+[Upgrading an existing installation?](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/upgrading.md) Run `tracemeter doctor --test` in your app environment to check your TraceMeter version, Python, installed SDKs, database access, pricing and dashboard dependencies. Add `--project support` or `--db run.db` to check a specific database. The checks work offline and make no model calls. Use `--json` for automation. An unavailable database or invalid price table returns exit code 1. Missing optional packages include install instructions.
 
 | Symptom | What to check |
 | --- | --- |

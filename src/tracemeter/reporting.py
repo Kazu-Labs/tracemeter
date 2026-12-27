@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tracemeter.insights import analyze
 from tracemeter.projects import add_database, database, project_name, project_path
-from tracemeter.regression import comparison, print_comparison
+from tracemeter.regression import comparison, print_comparison, markdown
 from tracemeter.storage.sqlite_store import SqliteStore
 
 
@@ -58,6 +58,12 @@ def add_commands(subparsers):
         "compare",
         parents=[common],
         help="Compare cost, latency and error rate with a previous batch",
+    )
+    compare.add_argument(
+        "--markdown", action="store_true", help="Write a private Markdown summary to stdout"
+    )
+    compare.add_argument(
+        "--monthly-runs", type=_count, help="Project the difference at this volume"
     )
     for parser in (compare, check):
         group = parser.add_mutually_exclusive_group(required=parser is compare)
@@ -240,7 +246,13 @@ def _execute(args):
         data = _read(database(args), args)
         if args.command == "compare":
             changes = comparison(_baseline(args), data)
-            if args.json:
+            if args.markdown and args.json:
+                raise ValueError("Choose either --json or --markdown.")
+            if args.monthly_runs is not None and not args.markdown:
+                raise ValueError("--monthly-runs needs --markdown.")
+            if args.markdown:
+                print(markdown(changes, args.monthly_runs))
+            elif args.json:
                 print(json.dumps(changes, allow_nan=False))
             else:
                 print_comparison(changes)

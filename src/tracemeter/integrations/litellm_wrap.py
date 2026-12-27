@@ -34,7 +34,9 @@ def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     get = (
         (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
     )
-    return (get("prompt_tokens") or 0, get("completion_tokens") or 0, 0)
+    if get("prompt_tokens") is None or get("completion_tokens") is None:
+        return None
+    return (get("prompt_tokens"), get("completion_tokens"), 0)
 
 
 def _is_streaming(kwargs: dict) -> bool:

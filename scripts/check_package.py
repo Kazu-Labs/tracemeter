@@ -53,9 +53,12 @@ def check(wheel, tag=None):
         if "71 sample runs" not in run("tracemeter", "demo", "--summary"):
             raise SystemExit("Offline demo unavailable")
         run("pip", "check")
-        checks = json.loads(run("tracemeter", "doctor", "--json"))
+        checks = json.loads(run("tracemeter", "doctor", "--test", "--json"))
         if not any(c["name"] == "Dashboard" and c["status"] == "ok" for c in checks):
             raise SystemExit("Dashboard unavailable")
+        sample = json.loads(run("tracemeter", "evaluate", "--example", "--json"))
+        assert sample["recommended"] == "sample-large"
+        assert any(c["name"] == "Capture" and c["status"] == "ok" for c in checks)
         process = subprocess.Popen(
             [python, "-m", "tracemeter", "start", "--no-open", "--port", "0"],
             cwd=folder,

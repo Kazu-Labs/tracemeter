@@ -13,7 +13,8 @@ import time
 from typing import Any, Callable, Optional
 
 from tracemeter import semconv
-from tracemeter.pricing.engine import compute_cost
+from tracemeter.pricing.engine import record_price
+from tracemeter.pricing.billing import money
 from tracemeter.tracer import Tracer, get_default_tracer
 
 
@@ -35,7 +36,9 @@ class _StreamState:
         # Responses streams send lifecycle events before any generated content.
         event = getattr(chunk, "type", "")
         if event == "error" or (
-            isinstance(event, str) and event.startswith("response.") and not event.endswith(".delta")
+            isinstance(event, str)
+            and event.startswith("response.")
+            and not event.endswith(".delta")
         ):
             self._on_chunk(chunk)
             return
@@ -126,7 +129,9 @@ class _AsyncStreamSpanWrapper:
 
     async def close(self):
         try:
-            close = getattr(self._iterator, "close", None) or getattr(self._iterator, "aclose", None)
+            close = getattr(self._iterator, "close", None) or getattr(
+                self._iterator, "aclose", None
+            )
             if close:
                 result = close()
                 if inspect.isawaitable(result):
@@ -150,6 +155,44 @@ class _AsyncStreamSpanWrapper:
             raise
         self._state.handle_chunk(chunk)
         return chunk
+
+
+def _metadata(span, event, system):
+    def field(obj, key):
+        return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+
+    obj = field(event, "response") or field(event, "message") or event
+    usage = field(obj, "usage") or field(obj, "usage_metadata")
+    if usage is None:
+        return
+    if system == "openrouter" and money(field(usage, "cost")):
+        span.set_attribute(semconv.TRACEMETER_COST_USD, field(usage, "cost"))
+        span.set_attribute("tracemeter.price.source", "provider")
+    details = (
+        field(usage, "input_tokens_details")
+        or field(usage, "prompt_tokens_details")
+        or field(usage, "input_token_details")
+    )
+    read = (
+        field(details, "cached_tokens")
+        or field(details, "cache_read")
+        or field(usage, "cache_read_input_tokens")
+        or field(usage, "cached_content_token_count")
+        or field(usage, "cacheReadInputTokens")
+    )
+    write = (
+        field(details, "cache_creation")
+        or field(usage, "cache_creation_input_tokens")
+        or field(usage, "cacheWriteInputTokens")
+    )
+    hour = field(field(usage, "cache_creation"), "ephemeral_1h_input_tokens")
+    for key, n in (
+        ("gen_ai.usage.cache_read.input_tokens", read),
+        ("gen_ai.usage.cache_creation.input_tokens", write),
+        ("tracemeter.usage.cache_write_1h", hour),
+    ):
+        if type(n) is int and n > 0:
+            span.set_attribute(key, max(n, span.attributes.get(key, 0)))
 
 
 def instrument_create_method(
@@ -182,8 +225,10 @@ def instrument_create_method(
     if getattr(original, "_tracemeter_wrapped", False):
         return  # already instrumented
 
-    def _start_span(kwargs: dict):
+    def _start_span(args, kwargs: dict):
         model = extract_model(kwargs)
+        if system == "ollama" and not model and args:
+            model = args[0]
         span_ctx = tracer.span(
             f"{system}.{operation}",
             **{
@@ -203,20 +248,34 @@ def instrument_create_method(
     def _record_usage(span, model, usage):
         span.set_attribute(semconv.GEN_AI_RESPONSE_MODEL, model)
         if usage is None:
-            span.set_attribute(semconv.TRACEMETER_COST_UNKNOWN, True)
+            if semconv.TRACEMETER_COST_USD not in span.attributes:
+                span.set_attribute(semconv.TRACEMETER_COST_UNKNOWN, True)
             return
         in_tok, out_tok, reason_tok = usage
+        if system in ("anthropic", "bedrock"):
+            in_tok += span.attributes.get(
+                "gen_ai.usage.cache_read.input_tokens", 0
+            ) + span.attributes.get("gen_ai.usage.cache_creation.input_tokens", 0)
         span.set_attribute(semconv.GEN_AI_USAGE_INPUT_TOKENS, in_tok)
         span.set_attribute(semconv.GEN_AI_USAGE_OUTPUT_TOKENS, out_tok)
         if reason_tok:
             span.set_attribute(semconv.GEN_AI_USAGE_REASONING_TOKENS, reason_tok)
         # OpenAI completion_tokens already includes the reasoning subset.
-        _set_cost(span, system, model, in_tok, out_tok, 0 if system == "openai" else reason_tok)
+        if semconv.TRACEMETER_COST_USD not in span.attributes:
+            _set_cost(
+                span,
+                system,
+                model,
+                in_tok,
+                out_tok,
+                0 if system in ("openai", "openrouter", "gemini") else reason_tok,
+            )
 
     def _finish_non_streaming(span_ctx, span, model, response):
         response_model = getattr(response, "model", None) or model
         if response_metadata:
             response_model = response_metadata(span, response) or response_model
+        _metadata(span, response, system)
         _record_usage(span, response_model, extract_usage(response))
         span_ctx.__exit__(None, None, None)
 
@@ -225,6 +284,7 @@ def instrument_create_method(
 
         def on_chunk(chunk):
             nonlocal usage, model
+            _metadata(span, chunk, system)
             if response_metadata:
                 model = response_metadata(span, chunk) or model
             update = (on_stream_chunk_usage or extract_usage)(chunk)
@@ -249,7 +309,7 @@ def instrument_create_method(
     ):
 
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            span_ctx, span, model = _start_span(kwargs)
+            span_ctx, span, model = _start_span(args, kwargs)
             try:
                 response = await original(*args, **kwargs)
             except BaseException as exc:
@@ -265,7 +325,7 @@ def instrument_create_method(
     else:
 
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            span_ctx, span, model = _start_span(kwargs)
+            span_ctx, span, model = _start_span(args, kwargs)
             try:
                 response = original(*args, **kwargs)
             except BaseException as exc:
@@ -283,14 +343,4 @@ def instrument_create_method(
 def _set_cost(
     span, system: str, model: Optional[str], in_tok: int, out_tok: int, reason_tok: int
 ) -> None:
-    cost = compute_cost(
-        model,
-        input_tokens=in_tok,
-        output_tokens=out_tok,
-        reasoning_tokens=reason_tok,
-        system=system,
-    )
-    if cost is None:
-        span.set_attribute(semconv.TRACEMETER_COST_UNKNOWN, True)
-    else:
-        span.set_attribute(semconv.TRACEMETER_COST_USD, cost)
+    record_price(span.attributes, system, model, in_tok, out_tok, reason_tok)

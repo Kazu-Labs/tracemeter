@@ -225,3 +225,8 @@ __marimo__/
 *.db-journal
 /tracemeter.html
 .tracemeter/
+
+# Local JavaScript SDK builds
+node_modules/
+npm-debug.log*
+*.tgz

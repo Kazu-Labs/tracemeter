@@ -1,7 +1,6 @@
 """Offline diagnostics for the interpreter that runs the CLI."""
 
 import json
-import math
 import os
 import platform
 import sqlite3
@@ -15,6 +14,7 @@ from pathlib import Path
 from tracemeter import __version__
 from tracemeter.installation import DASHBOARD_INSTALL, app_install
 from tracemeter.pricing import updates
+from tracemeter.pricing.billing import validate_schedule
 from tracemeter.pricing.engine import _prices_path
 from tracemeter.projects import database
 
@@ -43,12 +43,10 @@ def _probe(path):
 def _pricing():
     table = json.loads(Path(_prices_path()).read_bytes())
     rates = [rate for models in table["models"].values() for rate in models.values()]
-    if not rates or not all(
-        type(rate[k]) in (int, float) and math.isfinite(rate[k]) and rate[k] >= 0
-        for rate in rates
-        for k in ("input", "output")
-    ):
+    if not rates:
         raise ValueError
+    for rate in rates:
+        validate_schedule(rate)
     if os.environ.get("TRACEMETER_PRICING_PATH"):
         return f"Custom rates for {len(rates)} models"
     root = updates.directory()
@@ -78,13 +76,14 @@ def diagnose(args):
     source, _ = app_install()
     add("TraceMeter", f"{__version__} · {source}")
     add("Python", f"{platform.python_version()} · {sys.executable}")
-    clients = []
-    for sdk in ("openai", "anthropic", "litellm"):
-        installed = _package(sdk)
-        if installed:
-            clients.append(f"{sdk} {installed}")
-    if clients:
-        add("SDKs", ", ".join(clients))
+    if getattr(args, "test", False):
+        if offline_test():
+            add("Capture", "Offline sample priced, recorded and read back in memory")
+        else:
+            add("Capture", "Sample capture failed", "error", "Reinstall TraceMeter")
+    installed = clients()
+    if installed:
+        add("SDKs", ", ".join(installed))
     else:
         add(
             "SDKs",
@@ -138,3 +137,68 @@ def diagnose(args):
             if row["fix"]:
                 print(" " * 22 + row["fix"])
     return int(any(row["status"] == "error" for row in checks))
+
+
+def offline_test():
+    """Exercise a local quote, span write and readback in an isolated database."""
+    from tracemeter.pricing.engine import PricingEngine, _DEFAULT_PRICES_PATH
+    from tracemeter.storage.sqlite_store import SqliteStore
+    from tracemeter.tracer import Tracer
+
+    cost = PricingEngine(str(_DEFAULT_PRICES_PATH)).compute_cost("gpt-4o", 1000, 200)
+    with closing(SqliteStore(Path(":memory:"))) as store:
+        with Tracer(store).span(
+            "offline_sample",
+            **{
+                "gen_ai.request.model": "gpt-4o",
+                "gen_ai.usage.input_tokens": 1000,
+                "gen_ai.usage.output_tokens": 200,
+                "tracemeter.cost.usd": cost,
+            },
+        ) as step:
+            pass
+        row = store.trace_detail(step.trace_id)["measurements"][0]
+        return cost is not None and row["model_call"] and row["known_cost"] == cost
+
+
+def setup_status():
+    """Public-safe subset. The server and application may use different Python installations."""
+    from time import time
+
+    try:
+        prices = _pricing() or "Using bundled rates until the cache refreshes"
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, OverflowError):
+        prices = "Check your price table with tracemeter doctor"
+    return dict(
+        python=platform.python_version(),
+        version=__version__,
+        clients=clients(),
+        pricing=prices,
+        since=time(),
+    )
+
+
+def clients():
+    installed = []
+    for sdk in (
+        "openai",
+        "anthropic",
+        "litellm",
+        "boto3",
+        "ollama",
+        "langchain_core",
+        "llama_index",
+        "google-genai",
+    ):
+        if sdk == "google-genai":
+            if find_spec("google") is None:
+                continue
+            try:
+                release = version(sdk)
+            except PackageNotFoundError:
+                continue
+        else:
+            release = _package(sdk)
+        if release:
+            installed.append(f"{sdk} {release}")
+    return installed

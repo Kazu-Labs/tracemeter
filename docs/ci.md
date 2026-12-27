@@ -36,6 +36,26 @@ The example uses the GitHub preview. For reproducible checks, replace `refs/head
     path: summary.html
 ```
 
+## Pull request comparisons
+
+Generate two separate SQLite files from equivalent inputs on a Linux runner with Python 3.9+. For a local checkout of TraceMeter, add this step after collecting the files.
+
+```yaml
+- name: Compare model runs
+  uses: ./
+  with:
+    baseline: previous.db
+    current: current.db
+    monthly-runs: '100000'
+    max-cost-increase-pct: '10'
+    max-p95-increase-pct: '15'
+    max-error-increase-pp: '1'
+```
+
+In another repository, replace `./` with `Kazu-Labs/tracemeter@COMMIT_SHA` using a reviewed revision that contains `action.yml`. Each limit is optional. Missing cost data prevents a cost comparison and fails an enabled cost limit. For a local preview, run `tracemeter compare --baseline previous.db --db current.db --markdown --monthly-runs 100000`.
+
+By default only the job summary receives the aggregate table. It omits names, models, error text, attributes and IDs. For a trusted same-repository pull request, set `comment: 'true'` and `token: ${{ github.token }}` under `with`, grant `pull-requests: write` alongside `contents: read` and provide the GitHub CLI. The Action creates or updates its marked GitHub Actions bot comment. Fork PRs skip comments. Do not grant write tokens to untrusted code. Keep databases private and review spend figures before posting them.
+
 ## Compare two batches
 
 Use separate databases or projects for the same evaluation inputs before and after a change.

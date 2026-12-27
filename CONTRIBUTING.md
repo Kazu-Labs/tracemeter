@@ -12,7 +12,7 @@ Run `tracemeter prices status` to identify the active source before reporting a 
 2. Add or fix the entry -- `{ "input": ..., "output": ... }` under the right provider.
 3. Open a PR. No test changes needed unless you're adding a new provider key (see `tests/test_pricing_table_schema.py` for the schema it's validated against).
 
-Prompt-caching, batch, and regional pricing multipliers aren't modeled yet -- base input/output rates only. If you're unsure of a number, [open a pricing issue](.github/ISSUE_TEMPLATE/pricing_correction.yml) instead of guessing; a listed model always beats a wrong one, but a wrong one is worse than "unknown."
+Follow the [pricing schema](docs/pricing.md) for cache reads, writes, batch and context tiers. Include the source and effective date. Omit unsupported rates. If unsure, [open a pricing issue](.github/ISSUE_TEMPLATE/pricing_correction.yml).
 
 ## Code changes
 
@@ -60,3 +60,6 @@ Run `ruff check src tests scripts` for Python lint checks and `python -m pytest 
 Use Python 3.12. Build both archives with `uv build` and run `python scripts/check_package.py dist/*.whl` with a single wheel in `dist/`. The check creates a temporary virtual environment and downloads the dashboard dependencies. It verifies the base install, version, dashboard setup, demo data, cost check and HTML report. When preparing a release, pass `--tag vX.Y.Z` to check that the tag matches the package version.
 
 Keep the GitHub archive install commands at the top of `README.md`. The Hatchling metadata hook in `scripts/package_readme.py` pins these to the release version and removes the `preview-only` section in the packaged description. The rest of the guide is shared.
+
+
+Run `node --test sdk/js/test.js` for the Node adapter. Exercise `tracemeter doctor --test` and `tracemeter evaluate --example` from the installed wheel. The [upgrade checklist](docs/upgrading.md) covers browser and compatibility checks.

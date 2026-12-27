@@ -1,0 +1,6 @@
+[
+  {"id":"1","prompt":"Return only the sum of 3 and 4.","expected":"7"},
+  {"id":"2","prompt":"Return only the capital of Japan.","expected":"Tokyo"},
+  {"id":"3","prompt":"Convert ice to uppercase. Return the word only.","expected":"ICE"},
+  {"id":"4","prompt":"Return only the first month in English.","expected":"January"}
+]

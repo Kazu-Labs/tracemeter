@@ -154,6 +154,13 @@ def create_app(
         return detail
 
     if managed:
+        from tracemeter.doctor import setup_status, offline_test
+
+        app.get("/api/setup")(setup_status)
+
+        @app.get("/api/setup/test")
+        def test_capture():
+            return {"passed": bool(offline_test())}
 
         @app.post("/api/manage")
         def manage(request: Request, body: dict):

@@ -1,0 +1,44 @@
+name: TraceMeter comparison
+description: Compare two local trace databases and summarize changes in a GitHub job or pull request.
+inputs:
+  baseline:
+    description: SQLite database from the reference workload
+    required: true
+  current:
+    description: SQLite database from the candidate workload
+    required: true
+  monthly-runs:
+    description: Optional volume for the monthly cost projection
+    default: ''
+  max-cost-increase-pct:
+    description: Optional relative cost limit in percent
+    default: ''
+  max-p95-increase-pct:
+    description: Optional relative P95 latency limit in percent
+    default: ''
+  max-error-increase-pp:
+    description: Optional error rate limit in percentage points
+    default: ''
+  comment:
+    description: Post or update a PR comment on same-repository pull requests
+    default: 'false'
+  token:
+    description: GitHub token with pull-requests write permission for optional comments
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Compare matched workloads
+      shell: bash
+      env:
+        BASE: ${{ inputs.baseline }}
+        CURRENT: ${{ inputs.current }}
+        VOLUME: ${{ inputs.monthly-runs }}
+        COST_LIMIT: ${{ inputs.max-cost-increase-pct }}
+        TIME_LIMIT: ${{ inputs.max-p95-increase-pct }}
+        ERROR_LIMIT: ${{ inputs.max-error-increase-pp }}
+        COMMENT: ${{ inputs.comment }}
+        SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/pr_report.sh"
