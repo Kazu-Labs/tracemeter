@@ -24,7 +24,7 @@ from tracemeter.installation import DASHBOARD_INSTALL, app_install
 try:
     from fastapi import Depends, FastAPI, HTTPException, Query, Request
     from fastapi.staticfiles import StaticFiles
-    from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
         f"Reinstall TraceMeter to restore the dashboard. Run {DASHBOARD_INSTALL}"
@@ -99,6 +99,7 @@ def create_app(
         start_after: Optional[float] = None,
         start_before: Optional[float] = None,
         status: Optional[str] = Query(default=None, pattern="^(ok|error)$"),
+        pricing: Optional[str] = Query(default=None, pattern="^(priced|unpriced|unmeasured)$"),
         error: Optional[str] = Query(default=None, max_length=512),
         ids: Optional[str] = Query(default=None, max_length=8192),
         min_ms: Optional[float] = Query(default=None, ge=0, allow_inf_nan=False),
@@ -119,6 +120,7 @@ def create_app(
                 raise HTTPException(422, "Expected a list of trace IDs")
         return dict(
             trace_ids=trace_ids,
+            pricing=pricing,
             error=error,
             min_ms=min_ms,
             max_ms=max_ms,
@@ -156,7 +158,17 @@ def create_app(
     if managed:
         from tracemeter.doctor import setup_status, offline_test
 
+        from tracemeter.server.node_sdk import node_package
+
         app.get("/api/setup")(setup_status)
+
+        @app.get("/api/setup/tracemeter-node.tgz")
+        def download_node_sdk():
+            return Response(
+                node_package(),
+                media_type="application/gzip",
+                headers={"Content-Disposition": 'attachment; filename="tracemeter-node.tgz"'},
+            )
 
         @app.get("/api/setup/test")
         def test_capture():

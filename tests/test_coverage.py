@@ -101,7 +101,7 @@ def test_unpriced_call_never_counts_as_free(tmp_path, attrs):
         assert data["unknown"] == 1
         assert data["totals"]["avg_cost"] is None
         assert data["totals"]["unmeasured"] == data["totals"]["no_calls"] == 0
-        assert data["totals"]["missing_usage" if INPUT not in attrs else "missing_price"] == 1
+        assert data["totals"]["missing_usage"] == 1
         assert store.stats()["unknown_cost_span_count"] == 1
         assert store.stats()["total_cost_usd"] == 0
         detail = store.trace_detail("call")

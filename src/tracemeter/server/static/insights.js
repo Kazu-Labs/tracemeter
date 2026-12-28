@@ -16,10 +16,7 @@ function field(id, label) {
   return `<label class="analysis-field">${label}<span class="control"><select id="${id}"></select>${icon("down")}</span></label>`;
 }
 
-function findings(
-  { driver, trend, failure, unknown, totals, pipelines },
-  showTraces,
-) {
+function findings({ driver, trend, failure, pipelines }, showTraces) {
   const items = [];
   if (driver) {
     items.push([
@@ -71,17 +68,6 @@ function findings(
   items.forEach(
     (item, i) => (box.children[i].onclick = () => showTraces(item[4], item[5])),
   );
-  const coverage = $("#coverage");
-  coverage.hidden = pipelines.length === 1 || (!unknown && !totals.unmeasured);
-  coverage.textContent =
-    [
-      totals.unmeasured
-        ? `${plural(totals.unmeasured, "run")} without cost data`
-        : "",
-      unknown ? plural(unknown, "unpriced step") : "",
-    ]
-      .filter(Boolean)
-      .join(" · ") + ". Cost averages exclude affected runs.";
 }
 
 function simulator({ sources, rates, skipped }) {
@@ -251,11 +237,31 @@ function compareGroups(pipelines, task) {
   };
   draw();
 }
-export function renderInsights(data, showTraces) {
+export function renderInsights(data, showTraces, reviewPricing) {
   const previous = [
     ...document.querySelectorAll("#insights select, #insights input"),
   ].map((el) => [el.id, el.selectedOptions?.[0]?.text ?? el.value]);
   findings(data, showTraces);
+  const coverage = $("#coverage");
+  coverage.hidden = !(data.unknown || data.totals.unmeasured);
+  if (!coverage.hidden) {
+    coverage.textContent = "";
+    for (const [type, n] of [
+      ["unpriced", data.unknown],
+      ["unmeasured", data.totals.unmeasured],
+    ]) {
+      if (!n) continue;
+      const link = document.createElement("button");
+      link.className = "plain pricing-link";
+      link.textContent =
+        type === "unpriced"
+          ? "Review " + plural(n, "unpriced step")
+          : "Review " + plural(n, "run") + " without cost data";
+      link.onclick = () => reviewPricing(type);
+      coverage.append(link);
+    }
+    coverage.append("Cost averages exclude affected runs.");
+  }
   let preview;
   const scopes = [...data.pipelines];
   if (scopes.length > 1) scopes.push({ name: "All tasks", ...data.totals });

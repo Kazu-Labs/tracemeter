@@ -150,18 +150,19 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
                 run.tokens += outputs
             run.calls += s["model_call"]
             priced = s["cost"] is not None
+            incomplete = False
             if s["model_call"]:
                 run.priced_calls += int(priced)
                 embedding = (
                     s["operation"] in ("embedding", "embeddings") or "embed" in model.lower()
                 )
                 if not _valid(inputs) or (not embedding and not _valid(outputs)):
-                    run.incomplete_tokens = True
+                    incomplete = run.incomplete_tokens = True
             if priced:
                 run.measured = True
                 run.cost += s["cost"]
             elif s["unknown"]:
-                if s["model_call"] and not (_valid(inputs) or _valid(outputs)):
+                if incomplete:
                     run.missing_usage += 1
                 else:
                     run.missing_price += 1

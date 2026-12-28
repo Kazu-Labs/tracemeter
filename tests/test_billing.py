@@ -73,3 +73,51 @@ def test_otlp_only_priced_when_complete():
     assert attrs["tracemeter.cost.usd"] == 0.00225
     assert attrs["tracemeter.price.source"] == "bundled"
     assert attrs["tracemeter.price.as_of"]
+
+
+def test_itemized_charges_keep_original_rates_and_disjoint_usage(tmp_path, monkeypatch):
+    from tracemeter.pricing.engine import record_price
+
+    custom = tmp_path / "prices.json"
+    rate = dict(
+        input=2,
+        output=8,
+        above={
+            "1000": dict(
+                input=4, output=16, batch=dict(input=2, output=8, cached=0.2, write=3, write_1h=4)
+            )
+        },
+    )
+    custom.write_text(json.dumps({"models": {"local": {"test": rate}}}))
+    monkeypatch.setenv("TRACEMETER_PRICING_PATH", str(custom))
+    attrs = {
+        "tracemeter.batch": True,
+        "gen_ai.usage.cache_read.input_tokens": 600,
+        "gen_ai.usage.cache_creation.input_tokens": 200,
+        "tracemeter.usage.cache_write_1h": 50,
+    }
+    record_price(attrs, "local", "test", 1200, 100)
+    assert attrs["tracemeter.cost.usd"] == 0.00237
+    for key, tokens, price in [
+        ("input", 400, 2),
+        ("cached", 600, 0.2),
+        ("write", 150, 3),
+        ("write_1h", 50, 4),
+        ("output", 100, 8),
+    ]:
+        assert attrs[f"tracemeter.price.{key}.tokens"] == tokens
+        assert attrs[f"tracemeter.price.{key}.per_million"] == price
+    missing = {"tracemeter.batch": True}
+    record_price(missing, "local", "test", 900, 100)
+    assert missing == {"tracemeter.batch": True, "tracemeter.cost.unknown": True}
+
+
+def test_quoted_breakdown_is_optional():
+    engine = PricingEngine()
+    quote = engine.quote("gpt-4o", 1000, 200, cached_tokens=500, include_breakdown=True)
+    assert quote["breakdown"] == {
+        "input": {"tokens": 500, "per_million": 2.5},
+        "cached": {"tokens": 500, "per_million": 1.25},
+        "output": {"tokens": 200, "per_million": 10},
+    }
+    assert "breakdown" not in engine.quote("gpt-4o", 1000, 200)

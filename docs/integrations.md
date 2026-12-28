@@ -22,6 +22,10 @@ Follow the [pip quickstart](../README.md#tracemeter) in the same environment as 
 
 [Try the offline example](../README.md#trace-an-existing-python-script) with a simulated OpenAI response.
 
+## Node.js and Vercel AI SDK
+
+The Python installation includes a matching Node.js SDK with TypeScript declarations. Launch `tracemeter`, choose **Trace my application → Node.js** and download the package into your app folder. Use `npm install ./tracemeter-node.tgz` in that folder. Copy the displayed endpoint, including the path after the port. The [Node.js guide](../sdk/js/README.md) covers manual calls, async functions and Vercel streaming.
+
 ## Additional clients
 
 Use one adapter per request. The flags below work with `tracemeter run --open --provider PROVIDER app.py`. To instrument existing clients in code, use `import tracemeter as tm` and call the corresponding wrapper once before the first request.

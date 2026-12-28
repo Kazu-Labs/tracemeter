@@ -24,7 +24,7 @@ These commands install the **GitHub preview** directly from the source archive. 
 **Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The evaluation tools, expanded pricing and additional providers require 0.11.0 or later. Check your version with `python -m tracemeter --version`.
 <!-- /preview-only -->
 
-Choose **Trace my application** for an offline capture test and a command tailored to your script. Leave the dialog open to confirm new calls in Local DB. Choose **Open previous runs** to return to your data. Use `tracemeter start --no-open` to print the URL without opening a browser.
+Choose **Trace my application** and select **Python** for a command tailored to your script or **Node.js** for a local SDK download and a ready-to-copy connection snippet. Leave the dialog open to confirm new calls in Local DB. **Test capture offline** checks the dashboard without writing sample data to your project. Use `tracemeter start --no-open` to print the URL without opening a browser.
 
 [Try the demo](#try-the-dashboard) · [Compare quality](#compare-quality-and-cost) · [Compare runs](#learn-from-one-run) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [Node.js](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -50,6 +50,8 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 | Question | Where to look |
 | --- | --- |
 | What will my next 10,000 runs cost? | **Insights → Cost per task** shows the average and cost per 1,000 runs. Pick a trace name and change **Expected runs**. The estimate uses fully priced runs, including failures, and assumes similar usage and rates. |
+| Why is my total incomplete? | Click the **unpriced** count under **Known cost**. Open a matching trace and choose **Review step** to check its model and usage. **Traces → Filters → Pricing** also finds timing-only runs. |
+| How is the price calculated? | Expand a new model call in the timeline. See the token count, rate per million and charge for each part of the estimate. |
 | What changed over time? | **Overview** shows daily cost, traces, and latency. In **Insights**, a pipeline with just one model group compares earlier and recent runs. |
 | What failed? | In **Traces**, choose Error. Open an agent run and expand the failed step to inspect the error. |
 | Which step costs the most? | Open a successful priced run and choose **Review step** to inspect its highest cost. For totals, choose **Costs → By step**. To compare two specific runs, check both in **Traces** and select **Compare**. |
@@ -58,10 +60,10 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 
 Open **Insights** to see how many calls have prices and which model change could save the most. **See estimate** opens the simulator. Repeated steps, unusually large inputs and cost spikes link to runs you can inspect. These findings may overlap, so only model switches count toward estimated savings.
 
-In **Compare quality**, move the minimum pass rate from 90% to 75%. The cheaper sample model now qualifies. Try this from any directory to see the same example in your terminal.
+In **Compare quality**, set the maximum median latency to 300 ms. At a 90% minimum pass rate, neither sample model qualifies. Lower it to 75% and the faster model qualifies at $0.25 per 1,000 runs. Try the same comparison in your terminal.
 
 ```sh
-tracemeter evaluate --example
+tracemeter evaluate --example --min-pass 75 --max-median-ms 300
 ```
 
 To compare your own answers, run `tracemeter evaluate --init evaluation`, edit the two JSON files and follow the [evaluation guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/evaluation.md). The offline scorer uses exact matches. The optional live OpenAI runner previews estimated costs and requires explicit approval before sending prompts.
@@ -71,7 +73,7 @@ To compare your own answers, run `tracemeter evaluate --init evaluation`, edit t
 1. Open a successful run in **Traces**. See its cost, model calls, tokens and elapsed time. For a fully priced run, the monthly estimate scales that run to 10,000 similar runs. A cheaper model suggestion keeps other costs unchanged and assumes the same token counts. Test quality, features and latency before switching.
 2. Choose **Review step** or **Compare runs** to investigate a finding. TraceMeter flags cost increases of at least 20% and model changes since the last successful run of the same task. It also highlights three or more calls to the same step and model, inputs of 8,000 tokens or more and calls lasting at least three seconds.
 3. Choose **Set as baseline**. Open another run with the same root name and select **Compare with baseline**. Each comparison uses one run per side. Use similar workloads and check for missing prices or usage. The baseline is stored in this database and can be replaced or removed.
-4. Choose **Share results** to download a PNG or standalone HTML card. Both include measurements and coverage notes. They omit names, IDs, model names, attributes and error text. **Export raw data** includes sensitive details.
+4. Choose **Share results** to download a PNG or standalone HTML card. Both include measurements and coverage notes. They omit names, IDs, model names, attributes and error text. **Show raw data** reveals step attributes. Raw exports can include sensitive details and negotiated rates.
 
 Use **Projects and data** in the header to switch between your local database, named projects and the sample. **Open previous runs** remembers the last project and view in the same browser at the same address and port. Live updates reconnect when you restart the same dashboard there. Sample data and its baselines disappear on shutdown.
 
@@ -179,7 +181,7 @@ Refresh the dashboard and open **summarize_doc** for token counts, latency, and 
 | OpenRouter | Use `--provider openrouter` with your OpenAI-compatible client. |
 | Ollama | Use `--provider ollama` for local chat and generation. Add your own pricing for local compute. |
 | Amazon Bedrock | Use `--provider bedrock` with boto3 Bedrock Runtime Converse. |
-| Node.js and Vercel AI SDK | Install the [local JavaScript package with TypeScript declarations](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js). |
+| Node.js and Vercel AI SDK | Choose **Trace my application → Node.js** for the [local JavaScript package with TypeScript declarations](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js). |
 | Anthropic | Install `tracemeter[anthropic]` and wrap your client with `tm.instrument_anthropic(client)`. |
 | LiteLLM | Install `litellm` and `tracemeter`, then call `tm.instrument_litellm(litellm)`. |
 | LangChain or LlamaIndex | Add a callback handler to the framework you already use. |

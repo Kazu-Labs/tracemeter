@@ -20,6 +20,10 @@ def check(wheel, tag=None):
     if tag and tag != f"v{version}":
         raise SystemExit(f"Release tag {tag} does not match v{version}")
     with zipfile.ZipFile(wheel) as archive:
+        for name in ("package.json", "index.d.ts", "index.js", "README.md"):
+            assert (
+                archive.read(f"tracemeter/node_sdk/{name}") == (ROOT / "sdk/js" / name).read_bytes()
+            )
         metadata = BytesParser().parsebytes(
             archive.read(f"tracemeter-{version}.dist-info/METADATA")
         )

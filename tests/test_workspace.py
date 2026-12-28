@@ -169,3 +169,24 @@ def test_setup_confirms_only_new_local_calls(tmp_path, monkeypatch):
                 )
             )
         assert client.get(capture).json() == {"id": "abc", "calls": 1, "priced": 1}
+
+
+def test_launcher_serves_only_the_bundled_node_package(tmp_path, monkeypatch):
+    import io
+    import json
+    import tarfile
+    from tracemeter import __version__
+
+    monkeypatch.setenv("TRACEMETER_DB_PATH", str(tmp_path / "local.db"))
+    with TestClient(workspace(), base_url=URL) as client:
+        response = client.get("/space/sample/api/setup/tracemeter-node.tgz")
+        assert response.status_code == 200
+        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+            assert set(archive.getnames()) == {
+                "package/" + name
+                for name in ("index.js", "index.d.ts", "package.json", "README.md")
+            }
+            manifest = json.load(archive.extractfile("package/package.json"))
+            assert manifest["version"] == __version__
+            assert manifest["name"] == "@kazu-labs/tracemeter"
+    assert not (tmp_path / "local.db").exists()

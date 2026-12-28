@@ -1327,7 +1327,7 @@ td .plain.bookmark {
 }
 #advanced {
   display: grid;
-  grid-template-columns: 2fr repeat(4, 1fr);
+  grid-template-columns: 1.6fr repeat(4, 1fr) 1.4fr;
   flex-basis: 100%;
   gap: 12px;
   padding: 8px 0 0;
@@ -1343,6 +1343,7 @@ td .plain.bookmark {
   grid-column: 1/-1;
 }
 #advanced input,
+#advanced select,
 #volume {
   height: 36px;
   border: 1px solid var(--border);
@@ -1427,7 +1428,8 @@ td .plain.bookmark {
   #advanced {
     grid-template-columns: 1fr 1fr;
   }
-  #advanced label:first-child {
+  #advanced label:first-child,
+  #advanced label:last-of-type {
     grid-column: 1/-1;
   }
   .task-line {
@@ -1953,5 +1955,189 @@ td .plain.bookmark {
   .quality .threshold {
     gap: 6px;
     font-size: 12px;
+  }
+}
+
+button.plain.pricing-link {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  font-size: 12px;
+  padding: 0;
+  color: var(--accent);
+  gap: 2px;
+  vertical-align: baseline;
+}
+.pricing-link svg {
+  width: 13px;
+  height: 13px;
+}
+button.pricing-link:hover {
+  text-decoration: underline;
+}
+#coverage button {
+  margin-right: 12px;
+}
+.price-lines {
+  margin: 10px 0 16px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.price-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.price-lines > div + div {
+  border-top: 1px solid var(--border);
+}
+.price-lines strong {
+  font-weight: 560;
+}
+.price-lines small {
+  display: block;
+  margin-top: 3px;
+}
+.quality-limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 175px;
+  gap: 26px;
+  margin: 18px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.quality-limits .threshold,
+.quality-limits .control {
+  margin: 6px 0 0;
+  height: 34px;
+  width: 100%;
+  color: var(--ink);
+}
+.quality .results-table small {
+  display: block;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.quality .results-table td {
+  padding: 10px;
+}
+.quality .results-table :is(td, th):first-child {
+  width: 34%;
+}
+.quality .best {
+  background: var(--subtle);
+}
+.quality .best td:first-child small {
+  color: var(--success);
+  font-weight: 600;
+}
+#qualityRows {
+  max-height: min(42vh, 390px);
+  overflow: auto;
+}
+#qualityRows thead th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+#qualityRows table {
+  margin: 0;
+}
+#advanced select {
+  appearance: auto;
+}
+@media (max-width: 540px) {
+  .quality-limits {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .quality .results-table :is(td, th) {
+    padding: 8px 3px;
+    font-size: 12px;
+  }
+  .quality .results-table small {
+    font-size: 11px;
+  }
+}
+.setup-platform {
+  display: inline-flex;
+  background: var(--subtle);
+  padding: 3px;
+  border-radius: 11px;
+  margin: 18px 0 7px;
+  gap: 2px;
+}
+.setup-platform button {
+  font-size: 13px;
+  border: none;
+  height: 30px;
+  min-width: 84px;
+  box-shadow: none;
+}
+.setup-platform [aria-pressed="false"] {
+  background: transparent;
+  color: var(--muted);
+}
+#nodeGuide .node-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+#nodeGuide .node-download svg {
+  color: var(--accent);
+}
+.raw-step.plain {
+  display: flex;
+  height: 30px;
+  margin: 6px 0 12px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--subtle);
+}
+.step-info {
+  display: block;
+  margin-bottom: 6px;
+  line-height: 1.55;
+}
+#watch details,
+dialog details {
+  overflow-wrap: anywhere;
+}
+.setup-flow .setup-check {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: none;
+  padding: 0;
+  margin: 16px 0;
+}
+.setup-flow .setup-check button {
+  flex-shrink: 0;
+  margin: 0;
+}
+#detected {
+  margin: 10px 0;
+}
+#detected small {
+  display: block;
+  line-height: 1.5;
+}
+#captureStatus {
+  font-size: 13px;
+  padding: 10px 14px;
+}
+@media (max-width: 440px) {
+  .setup-flow .setup-check {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }

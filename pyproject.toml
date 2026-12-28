@@ -93,6 +93,12 @@ path = "scripts/package_readme.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/tracemeter"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"sdk/js/package.json" = "tracemeter/node_sdk/package.json"
+"sdk/js/index.js" = "tracemeter/node_sdk/index.js"
+"sdk/js/index.d.ts" = "tracemeter/node_sdk/index.d.ts"
+"sdk/js/README.md" = "tracemeter/node_sdk/README.md"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

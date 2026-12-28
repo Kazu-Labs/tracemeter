@@ -170,7 +170,16 @@
               step="any"
               placeholder="Any"
           /></label>
-          <small>Cost filters include fully priced traces only.</small>
+          <label
+            >Pricing
+            <select id="pricing">
+              <option value="">All runs</option>
+              <option value="priced">Fully priced</option>
+              <option value="unpriced">Has unpriced steps</option>
+              <option value="unmeasured">No cost data</option>
+            </select>
+          </label>
+          <small>Cost ranges include fully priced traces only.</small>
         </div>
       </div>
       <section class="card" id="watch" hidden></section>

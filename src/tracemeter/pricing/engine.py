@@ -122,6 +122,7 @@ class PricingEngine:
         cache_write_1h_tokens=0,
         batch=False,
         as_of=None,
+        include_breakdown=False,
     ):
         """Return an auditable estimate. Cache counts are subsets of input_tokens."""
         if not isinstance(model, str) or not model:
@@ -161,6 +162,7 @@ class PricingEngine:
             rate = selected_rate(raw, as_of)
             if not rate:
                 return None
+            breakdown = {} if include_breakdown else None
             amount = bill(
                 rate,
                 input_tokens,
@@ -169,11 +171,13 @@ class PricingEngine:
                 write=cache_write_tokens,
                 write_1h=cache_write_1h_tokens,
                 batch=batch,
+                breakdown=breakdown,
             )
             if amount is None:
                 return None
             return {
                 "usd": amount,
+                **({"breakdown": breakdown} if include_breakdown else {}),
                 "source": source,
                 "as_of": rate.get("effective_from", table.get("as_of", "unspecified")),
             }
@@ -218,11 +222,15 @@ def record_price(attrs, system, model, inputs, outputs, reasoning=0):
             cache_write_tokens=attrs.get("gen_ai.usage.cache_creation.input_tokens", 0),
             cache_write_1h_tokens=attrs.get("tracemeter.usage.cache_write_1h", 0),
             batch=attrs.get("tracemeter.batch", False),
+            include_breakdown=True,
         )
     except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError):
         quote = None
     if quote:
         attrs["tracemeter.cost.usd"] = quote["usd"]
+        for kind, line in quote["breakdown"].items():
+            attrs[f"tracemeter.price.{kind}.tokens"] = line["tokens"]
+            attrs[f"tracemeter.price.{kind}.per_million"] = line["per_million"]
         attrs["tracemeter.price.source"] = quote["source"]
         attrs["tracemeter.price.as_of"] = quote["as_of"]
     else:

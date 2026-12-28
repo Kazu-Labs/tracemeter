@@ -84,6 +84,8 @@ Use Insights to find cost drivers, latency changes and failed runs, compare mode
 
 ## Evaluation and changes in 0.11
 
-`tracemeter evaluate --example` scores synthetic answers offline. `tracemeter evaluate --init evaluation` creates editable examples. Score with `tracemeter evaluate evaluation/cases.json --recorded evaluation/answers.json -o results.json`. Open results in Insights → Compare quality. `--live` alone previews API costs. Only send prompts with explicit approval for the exact workload. [Evaluation guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/evaluation.md).
+Choose Trace my application → Node.js to download the matching SDK and copy the launcher endpoint. In the application folder use `npm install ./tracemeter-node.tgz`. The Pricing filter supports fully priced runs, runs containing unpriced steps and runs with no cost data. New estimates record itemized unit prices. Treat raw data as sensitive.
+
+`tracemeter evaluate --example --min-pass 75 --max-median-ms 300` scores synthetic answers offline and selects the cheapest fully priced model meeting both limits. `tracemeter evaluate --init evaluation` creates editable examples. Score with `tracemeter evaluate evaluation/cases.json --recorded evaluation/answers.json -o results.json`. Open results in Insights → Compare quality. `--live` alone previews API costs. Only send prompts with explicit approval for the exact workload. [Evaluation guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/evaluation.md).
 
 `tracemeter compare --db current.db --baseline previous.db --markdown --monthly-runs 100000` generates an aggregate summary. The root GitHub Action posts to the job summary by default. [Custom pricing and history](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/pricing.md) cover cache, batch, context tiers and dated contracts.

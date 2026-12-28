@@ -41,8 +41,53 @@ with tm.span("first_run"):
 
 const { version, source, install } = document.body.dataset;
 
+function nodeGuide() {
+  const separate = demo && document.body.dataset.workspace !== "true";
+  const port = window.location.port === "8765" ? "8766" : "8765";
+  const endpoint = separate
+    ? "http://127.0.0.1:" + port + "/v1/traces"
+    : new URL(
+        demo ? "/space/local/v1/traces" : "v1/traces",
+        window.location.href,
+      ).href;
+  const setup = `import { createTraceMeter } from "@kazu-labs/tracemeter";
+
+const meter = createTraceMeter({
+  endpoint: ${JSON.stringify(endpoint)},
+  onError: console.warn
+});`;
+  return `<section id="nodeGuide" hidden>
+   <p>Use Node.js 18+ on this computer. The package includes TypeScript declarations.</p>
+   ${separate ? `<p>This demo is temporary. Start a local dashboard in another terminal and leave it running.</p>${snippet("tracemeter serve --open --port " + port)}` : ""}
+   <h3>1. Install the local package</h3>
+   <p>Save the package in your app folder, then run the command below.</p>
+   <a class="node-download" href="api/setup/tracemeter-node.tgz" download="tracemeter-node.tgz">${icon("download")}Download TraceMeter for Node.js</a>
+   ${snippet("npm install ./tracemeter-node.tgz")}
+   <h3>2. Connect your app</h3>
+   <p>Add this to a server-side ES module. Keep the dashboard running at this address.</p>
+   ${snippet(setup)}
+   <details><summary>Trace a function</summary>
+   <p>Replace generateReply with your function and use the provider and model you actually call. The function should return a result with usage counts.</p>
+   ${snippet(`const result = await meter.trace(
+  "reply", () => generateReply(),
+  { provider: "openai", model: "gpt-4o" }
+);`)}
+   </details>
+   <details><summary>Use Vercel AI SDK</summary>
+   <p>Wrap your existing baseModel. Match the middleware version to the model specification, then use model in generateText or streamText.</p>
+   ${snippet(`import { wrapLanguageModel } from "ai";
+
+const model = wrapLanguageModel({
+  model: baseModel,
+  middleware: meter.middleware({ version: "v4" })
+});`)}
+   </details>
+   <p>Choose one integration. Your usual model charges apply.</p>
+  </section>`;
+}
+
 export function connect() {
-  const location =
+  const folderHint =
     source === "Checkout"
       ? " Run this from the TraceMeter checkout."
       : source === "Wheel"
@@ -52,14 +97,11 @@ export function connect() {
     "Trace your app",
     `
     <div class="setup-flow">
-      <p>Open a second terminal and activate your app’s Python environment.</p>
-      <div class="setup-check" id="setupCheck" hidden>
-        <div id="detected"></div>
-        <button id="offlineTest">Test capture offline</button>
-        <small role="status" id="offlineResult"></small>
-      </div>
+      ${document.body.dataset.managed === "true" ? `<div class="setup-platform" role="group" aria-label="Application runtime"><button id="pythonSetup" aria-pressed="true">Python</button><button id="nodeSetup" aria-pressed="false">Node.js</button></div>` : ""}
+      <section id="pythonGuide">
+      <p>Open a second terminal in your app’s Python environment.</p>
       <h3>1. Install TraceMeter <small>${esc(version)} · ${esc(source)}</small></h3>
-      <p>Skip this step if you already have this version.${location}</p>
+      <p>Skip this step if you already have this version.${folderHint}</p>
       ${snippet(install)}
       <h3>2. Run your script</h3>
       <div class="fields">
@@ -83,11 +125,19 @@ export function connect() {
       <p id="providerHelp"></p>
       <div id="runCommand">${snippet("")}</div>
       <p>Run from your app folder and check the dashboard for new traces. Your script makes its usual API calls and may incur charges.</p>
+      </section>
+      ${document.body.dataset.managed === "true" ? nodeGuide() : ""}
       <div id="captureStatus" role="status" hidden></div>
+      <div class="setup-check" id="setupCheck" hidden>
+        <button id="offlineTest">Test capture offline</button>
+        <small role="status" id="offlineResult">Check this dashboard without making an API call.</small>
+      </div>
+      <div id="pythonHelp">
       <details><summary>Check your app’s Python environment</summary>
-        <p>Check your version, client, database and pricing offline.</p>
+        <div id="detected"></div>
+        <p>Run this in the app environment to compare versions, clients and pricing.</p>
         ${snippet("python -m tracemeter doctor --test")}
-      </details>
+      </details></div>
     </div>`,
   );
   const file = $("#scriptFile"),
@@ -138,7 +188,18 @@ export function connect() {
   file.onfocus = () => file.select();
   file.oninput = client.onchange = update;
   update();
-  if (document.body.dataset.managed === "true") checkSetup();
+  if ($("#nodeSetup")) {
+    for (const id of ["pythonSetup", "nodeSetup"]) {
+      $("#" + id).onclick = () => {
+        const python = id === "pythonSetup";
+        $("#pythonGuide").hidden = $("#pythonHelp").hidden = !python;
+        $("#nodeGuide").hidden = python;
+        $("#pythonSetup").setAttribute("aria-pressed", String(python));
+        $("#nodeSetup").setAttribute("aria-pressed", String(!python));
+      };
+    }
+    checkSetup();
+  }
 }
 
 function guide() {
@@ -146,7 +207,7 @@ function guide() {
     "Getting started",
     `
     <p>TraceMeter ${esc(version)} · ${esc(source)}</p>
-    <div class="actions guide-actions">${demo ? '<button id="guideConnect" class="primary">Trace your app</button>' : ""}
+    <div class="actions guide-actions">${demo || (!custom && !project) ? '<button id="guideConnect" class="primary">Trace your app</button>' : ""}
     <button id="guideSample">Try a priced example</button></div>
     ${demo ? "" : `<h3>Trace an existing script</h3>${record}`}
     <p>OpenAI and Anthropic clients are traced automatically. For LiteLLM, add <code>--provider litellm</code> before the script name.</p>
@@ -170,7 +231,7 @@ function guide() {
   `,
   );
   $("#guideSample").onclick = pricedExample;
-  if (demo) $("#guideConnect").onclick = connect;
+  if ($("#guideConnect")) $("#guideConnect").onclick = connect;
 }
 $("#guide").onclick = guide;
 
@@ -181,14 +242,19 @@ export function firstRun() {
   box.hidden = false;
   if (box.childElementCount) return;
   box.innerHTML = `<h2>Record your first trace</h2>
-    <p>Run a Python script in a second terminal. TraceMeter times the run and records supported OpenAI and Anthropic calls.</p>
-    ${record}
+    ${
+      !custom && !project && document.body.dataset.managed === "true"
+        ? `<p>Connect Python or Node.js to see model costs, latency and failures. You can also explore a priced example without making a model call.</p>
+    <button class="primary" id="startConnect">Trace your app ${icon("right")}</button>`
+        : `<p>Run a Python script in a second terminal. TraceMeter times the run and records supported OpenAI and Anthropic calls.</p>${record}`
+    }
     <div class="start-actions">
       <button id="pricedExample">Try a priced example</button>
       ${custom ? "" : '<button class="plain" id="example">Run a Python example</button>'}
       <button id="setup" class="plain">Setup guide ${icon("right")}</button>
     </div>
     <small role="status">Waiting for your first trace. This page updates automatically.</small>`;
+  if ($("#startConnect")) $("#startConnect").onclick = connect;
   $("#setup").onclick = guide;
   $("#pricedExample").onclick = pricedExample;
   if (!custom)
@@ -241,14 +307,18 @@ async function checkSetup() {
   <small>${esc(setup.pricing)}</small>`;
   if (document.body.dataset.workspace !== "true") return;
   status.hidden = false;
-  status.textContent = "Waiting for a new run in Local DB…";
+  const waiting = "Waiting for a new run in Local DB…";
+  status.textContent = waiting;
+  let last;
   async function poll() {
     if (!status.isConnected || !$("dialog").open) return;
     try {
       const response = await fetch("/capture?since=" + setup.since);
       if (!response.ok) throw Error();
       const data = await response.json();
-      if (data.id) {
+      const stamp = JSON.stringify(data);
+      if (data.id && last !== stamp) {
+        last = stamp;
         status.innerHTML = "<strong></strong>";
         status.querySelector("strong").textContent = data.calls
           ? `${data.calls} model call${data.calls === 1 ? "" : "s"} captured · ${data.priced} priced`
@@ -263,8 +333,12 @@ async function checkSetup() {
         link.href = "/space/local/#traces?run=" + encodeURIComponent(data.id);
         link.textContent = "Inspect run";
         status.append(" ", link);
+      } else if (!data.id && status.textContent !== waiting) {
+        last = null;
+        status.textContent = waiting;
       }
     } catch {
+      last = null;
       status.textContent =
         "Check your database with tracemeter doctor. Retrying…";
     }

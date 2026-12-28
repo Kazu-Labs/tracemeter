@@ -19,7 +19,7 @@ def selected_rate(rate, as_of=None):
     )[1]
 
 
-def bill(rate, inputs, outputs, *, cached=0, write=0, write_1h=0, batch=False):
+def bill(rate, inputs, outputs, *, cached=0, write=0, write_1h=0, batch=False, breakdown=None):
     """One tier per request. Do not infer discounts for unsupported combinations."""
     counts = (inputs, outputs, cached, write, write_1h)
     if any(type(n) is not int or not 0 <= n <= 10**15 for n in counts):
@@ -41,6 +41,11 @@ def bill(rate, inputs, outputs, *, cached=0, write=0, write_1h=0, batch=False):
     )
     if any(not money(rate.get(k)) for k, v in by_kind.items() if v or k in ("input", "output")):
         return None
+    # Capture only the rates actually charged. Never reprice an old trace for display.
+    if breakdown is not None:
+        for key, tokens in by_kind.items():
+            if tokens:
+                breakdown[key] = {"tokens": tokens, "per_million": rate[key]}
     return round(sum(n * rate[k] for k, n in by_kind.items() if n) / 1e6, 8)
 
 

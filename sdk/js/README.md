@@ -1,6 +1,16 @@
 # TraceMeter for Node.js
 
-Send timing and usage to the local Python dashboard over OTLP/HTTP. This is an ESM package with TypeScript declarations for Node.js 18 or newer. It is distributed in this repository. Install from the local directory in your application.
+Send timing and usage to the local Python dashboard over OTLP/HTTP. This is an ESM package with TypeScript declarations for Node.js 18 or newer.
+
+## Connect from the dashboard
+
+1. Run `tracemeter` and choose **Trace my application → Node.js**.
+2. Download the matching `tracemeter-node.tgz` into your application folder. In that folder run `npm install ./tracemeter-node.tgz`. The SDK has no runtime dependencies. Keep the archive with your project if your package manifest references it.
+3. Copy the connection snippet, which includes the port and database path for this dashboard. Use it before your first model call. The launcher confirms new calls in Local DB.
+
+## Connect from a checkout
+
+You can also install from a local checkout and use a dedicated dashboard.
 
 ```sh
 npm install /path/to/tracemeter/sdk/js
@@ -11,7 +21,7 @@ Use the same machine for both processes. With the multi-project launcher, set `e
 
 ## Record an offline example
 
-Save as `example.mjs` and run `node example.mjs` in another terminal.
+To keep synthetic costs out of real projects, start a dedicated dashboard with `tracemeter serve --db example.db --open` on a free default port. Save the following as `example.mjs` and run `node example.mjs` in another terminal.
 
 ```js
 import { createTraceMeter } from "@kazu-labs/tracemeter";

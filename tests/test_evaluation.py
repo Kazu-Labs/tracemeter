@@ -90,3 +90,19 @@ def test_example_templates_from_installed_package(tmp_path, capsys):
     demo = json.loads(capsys.readouterr().out)
     assert evaluate(folder / "cases.json", "--recorded", folder / "answers.json", "--json") == 0
     assert json.loads(capsys.readouterr().out) == demo
+
+
+def test_latency_and_pass_rate_must_both_qualify(capsys):
+    args = ["--example", "--json", "--max-median-ms", "230"]
+    assert evaluate(*args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["recommended"] is None and report["max_median_ms"] == 230
+    assert evaluate(*args, "--min-pass", 75) == 0
+    assert json.loads(capsys.readouterr().out)["recommended"] == "sample-small"
+    assert evaluate("--example", "--min-pass", 75, "--max-median-ms", 229.99) == 1
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-1"])
+def test_invalid_latency_rejected_before_live_preview(bad, monkeypatch):
+    monkeypatch.setattr("tracemeter.evaluation.plan", lambda *a: pytest.fail("unexpected preview"))
+    assert evaluate(EXAMPLES / "cases.json", "--live", "gpt-4o", "--max-median-ms", bad) == 2

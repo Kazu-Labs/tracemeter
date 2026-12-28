@@ -1,6 +1,6 @@
 # Understand a cost estimate
 
-Open **Insights** to see the number of priced calls alongside known spend. Inspect individual steps for token usage. A missing price is different from a recorded $0. Compare the call count with what your app actually sent. TraceMeter cannot count requests outside its instrumentation.
+Open **Insights** to see the number of priced calls alongside known spend. Select the unpriced step count in **Insights** or the unpriced count in **Overview** to see the affected traces. The **Pricing** filter keeps every sibling step in the trace, including in exports. A run with any unpriced step appears under **Has unpriced steps**. **No cost data** finds timing-only runs. **Fully priced** includes an explicitly recorded zero. Clear numeric cost filters when investigating missing prices. A missing price is different from a recorded $0. Compare the call count with what your app actually sent. TraceMeter cannot count requests outside its instrumentation.
 
 Run `tracemeter prices status` to check for automatic updates. `tracemeter prices history` lists local and cached snapshots, dated overrides and archived files. New SDK and OTLP estimates include `tracemeter.price.source` and `tracemeter.price.as_of`. OpenRouter can supply a provider cost directly. Previously stored traces keep their original amounts.
 
@@ -12,6 +12,10 @@ from tracemeter.pricing import PricingEngine
 engine = PricingEngine()
 print(engine.quote("gpt-4o", 1000, 200, system="openai", cached_tokens=500))
 ```
+
+Expand a newly estimated step in the timeline to inspect the original token counts, unit prices and subtotals. Older runs and direct provider charges may have only a total. The dashboard never uses today’s prices to reconstruct a missing calculation. **Show raw data** reveals attributes on demand. Raw exports include the rates used, which can be contract-sensitive.
+
+Use `include_breakdown=True` in `engine.quote` for the machine-readable calculation. Each item contains `tokens` and `per_million`. Multiply those numbers and divide by one million to get its charge. Round only the total.
 
 At $2.50 per million regular input tokens, $1.25 per million cached and $10 per million output, this costs $0.003875. `compute_cost` returns just the USD amount. Unknown rates or unsupported combinations return `None`.
 

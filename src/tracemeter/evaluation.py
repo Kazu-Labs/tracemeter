@@ -44,9 +44,15 @@ def _model(value):
     return value
 
 
-def score(cases, rows, minimum):
+def _limits(minimum, max_median_ms):
+    if max_median_ms is not None and not valid(max_median_ms):
+        raise ValueError("Choose a finite non-negative median latency in milliseconds.")
     if not valid(minimum) or minimum > 100:
         raise ValueError("Choose a minimum score from 0 to 100.")
+
+
+def score(cases, rows, minimum, max_median_ms=None):
+    _limits(minimum, max_median_ms)
     if not isinstance(rows, list) or not rows:
         raise ValueError("Provide recorded answers for every case.")
     grouped = {}
@@ -93,11 +99,16 @@ def score(cases, rows, minimum):
         (
             r["model"]
             for r in results
-            if r["cost_per_1000"] is not None and r["pass_pct"] >= minimum
+            if r["cost_per_1000"] is not None
+            and r["pass_pct"] >= minimum
+            and (max_median_ms is None or r["median_ms"] <= max_median_ms)
         ),
         None,
     )
-    return dict(cases=len(cases), minimum=minimum, recommended=best, models=results)
+    report = dict(cases=len(cases), minimum=minimum, recommended=best, models=results)
+    if max_median_ms is not None:
+        report["max_median_ms"] = max_median_ms
+    return report
 
 
 def plan(cases, models, limit):
@@ -206,8 +217,7 @@ def run(args):
         if not args.cases:
             raise ValueError("Provide a cases JSON file or use --example.")
         cases = load_cases(args.cases)
-        if not 0 <= args.min_pass <= 100:
-            raise ValueError("Choose a minimum score from 0 to 100.")
+        _limits(args.min_pass, args.max_median_ms)
         if args.output and args.output.exists():
             raise ValueError("Choose a new report filename.")
         if args.output and not args.output.parent.is_dir():
@@ -228,7 +238,7 @@ def run(args):
                 )
                 return 2 if args.approve else 0
             rows = live_results(cases, args.live, args.max_output)
-        report = score(cases, rows, args.min_pass)
+        report = score(cases, rows, args.min_pass, args.max_median_ms)
         payload = json.dumps(report, indent=2, allow_nan=False)
         if args.output:
             with args.output.open("x", encoding="utf-8") as f:
@@ -237,6 +247,8 @@ def run(args):
             print(payload)
         else:
             print(f"{len(cases)} cases per model · Exact match · Minimum {args.min_pass:g}%")
+            if args.max_median_ms is not None:
+                print(f"Maximum median latency · {args.max_median_ms:g} ms")
             for r in report["models"]:
                 cost = (
                     "unpriced"
@@ -246,7 +258,11 @@ def run(args):
                 print(
                     f"{r['model']} · {r['pass_pct']:.1f}% · {r['median_ms']:.0f} ms median · {cost}"
                 )
-            print("Lowest cost meeting threshold ·", report["recommended"] or "No eligible model")
+            print("Lowest cost meeting limits ·", report["recommended"] or "No eligible model")
+            if not report["recommended"]:
+                print(
+                    "Check missing costs and compare each model’s pass rate and median latency with your limits."
+                )
         return 0 if report["recommended"] else 1
     except (ValueError, OSError, OverflowError) as exc:
         print(f"Evaluation failed. {exc}", file=sys.stderr)
@@ -267,6 +283,9 @@ def add_evaluation(subparsers):
     )
     parser.add_argument("--approve", help="Approval code from the matching preview")
     parser.add_argument("--max-output", type=int, default=128)
+    parser.add_argument(
+        "--max-median-ms", type=float, help="Maximum eligible median latency in milliseconds"
+    )
     parser.add_argument("--min-pass", type=float, default=90, help="Minimum exact match percentage")
     parser.add_argument("--json", action="store_true")
     parser.add_argument(
