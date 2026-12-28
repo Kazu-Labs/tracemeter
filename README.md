@@ -8,44 +8,33 @@
 **Try 71 sample runs without an account or API key.** Launch TraceMeter from any directory with [uv](https://docs.astral.sh/uv/), then choose **Explore sample data**.
 
 ```sh
-uvx --from "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip" tracemeter
+uvx tracemeter@0.11.0
 ```
 
 **Using pip?** In your app’s Python 3.9+ virtual environment, run
 
 ```sh
-python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+python -m pip install "tracemeter==0.11.0"
 python -m tracemeter
 ```
 
-<!-- preview-only -->
-These commands install the **GitHub preview** directly from the source archive. No Git installation required. From a checkout, use `uvx --from . tracemeter` or `python -m pip install .`.
+![TraceMeter shows the cost of one reply, estimates savings for 100,000 monthly calls and compares sample models against quality and latency limits.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif?v=0.11.0)
 
-**Prefer the published release?** Run `python -m pip install --upgrade "tracemeter[server]"` and `python -m tracemeter demo`, then open the printed link. The evaluation tools, expanded pricing and additional providers require 0.11.0 or later. Check your version with `python -m tracemeter --version`.
-<!-- /preview-only -->
+[Watch the 30-second demo (MP4)](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.mp4?v=0.11.0) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png?v=0.11.0) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png?v=0.11.0)
 
-Choose **Trace my application** and select **Python** for a command tailored to your script or **Node.js** for a local SDK download and a ready-to-copy connection snippet. Leave the dialog open to confirm new calls in Local DB. **Test capture offline** checks the dashboard without writing sample data to your project. Use `tracemeter start --no-open` to print the URL without opening a browser.
-
-[Try the demo](#try-the-dashboard) · [Compare quality](#compare-quality-and-cost) · [Compare runs](#learn-from-one-run) · [Trace a script](#trace-an-existing-python-script) · [Projects](#track-separate-projects) · [Python SDK](#record-your-first-run) · [Node.js](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) · [CI and reports](#check-costs-in-ci-and-share-results) · [Update prices](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
-
-![TraceMeter compares 45 sample runs and projects $695 in monthly savings at 100,000 generation calls before showing a budget alert.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif)
-
-[Download the demo (MP4, 28 seconds)](https://github.com/Kazu-Labs/tracemeter/raw/refs/heads/main/docs/insights.mp4) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png)
+[Follow the demo](#try-the-dashboard) · [Compare quality](#compare-quality-and-cost) · [Trace a script](#trace-an-existing-python-script) · [Python SDK](#record-your-first-run) · [Node.js](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) · [CI and reports](#check-costs-in-ci-and-share-results) · [Pricing](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
 ## Try the dashboard
 
-The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). The home screen and `run --open` automatically choose a free port if 8765 is busy. Use `--port` to pick a specific port. The demo generates two weeks of synthetic runs in memory and makes no model calls. Press Ctrl+C to stop it.
+Choose **Explore sample data** to open two weeks of synthetic runs in memory. The demo makes no model calls and leaves your database unchanged. For a terminal summary, run `python -m tracemeter demo --summary`.
 
-**Want to see just one run?** From the sample dashboard, choose **Getting started → Try a priced example**. The sample shows why a reply costs $0.0045 and what 1,000 similar replies would cost. It uses fixed example rates, makes no requests to a model and leaves your database and budget unchanged.
+1. **Explain one charge.** Open **Getting started → Try a priced example**. Expand `write_reply` to see how $0.0025 for input and $0.002 for output add up to $0.0045.
+2. **Estimate a model switch.** Close the example and choose **Compare models → See estimate**. Enter `100000` in **Monthly calls**. At the same token counts, switching from `gpt-4o` to `gpt-4o-mini` would reduce the sample’s estimated monthly cost from **$739.36 to $44.36**. Actual usage, quality and speed can change.
+3. **Check the tradeoff.** In **Insights → Compare quality**, try a separate set of four sample cases. Set the maximum median latency to `300` ms. Neither model meets both limits at a 90% pass rate. At 75%, `sample-small` qualifies. [Evaluate your own answers](#compare-quality-and-cost) before switching.
 
-**Prefer the terminal?** Run `python -m tracemeter demo --summary` for a breakdown of spend and failures.
+**Ready to trace your app?** Choose **Trace my application** on the home screen. Select **Python** for a command tailored to your script or **Node.js** to download the SDK and copy the connection snippet. **Test capture offline** checks the dashboard without adding sample runs to your project. Leave the dialog open to confirm new calls in Local DB.
 
-**Follow the demo**
-
-1. Choose **Compare models**. Under **Compare groups**, the 45 `rag_pipeline` runs include retrieval, embeddings and generation. Compare cost alongside median latency and errors.
-2. In **Cost simulator**, use `gpt-4o` and `gpt-4o-mini`. Enter `100000` in **Monthly calls**. With the bundled rates and this sample’s average tokens per generation call, the estimate drops from **$739.36 to $44.36 per month**. Actual usage, quality and latency may change. Clear the field to return to recorded volume.
-3. Return to **Overview** and select **Inspect failures**. Open the latest failure. Choose **Inspect step** to jump to the calculator timeout or **Compare with last success** to see which steps changed.
-4. Choose **Budget** to set a daily or monthly alert. Warnings at 80% and 100% track known spend across this database, even when filters are active. Budgets stay in this browser, reset on UTC boundaries, and never block calls.
+The launcher normally opens [http://127.0.0.1:8765](http://127.0.0.1:8765) and selects a free port if needed. Use `tracemeter start --no-open` to print the URL or `--port` to specify a port. Press Ctrl+C to stop the server.
 
 | Question | Where to look |
 | --- | --- |
@@ -60,7 +49,7 @@ The dashboard normally runs at [http://127.0.0.1:8765](http://127.0.0.1:8765). T
 
 Open **Insights** to see how many calls have prices and which model change could save the most. **See estimate** opens the simulator. Repeated steps, unusually large inputs and cost spikes link to runs you can inspect. These findings may overlap, so only model switches count toward estimated savings.
 
-In **Compare quality**, set the maximum median latency to 300 ms. At a 90% minimum pass rate, neither sample model qualifies. Lower it to 75% and the faster model qualifies at $0.25 per 1,000 runs. Try the same comparison in your terminal.
+Run the same four sample cases from the terminal. The lowest qualifying cost is $0.25 per 1,000 runs.
 
 ```sh
 tracemeter evaluate --example --min-pass 75 --max-median-ms 300
@@ -116,7 +105,7 @@ tracemeter check --db run.db --require-model-calls --max-cost 0.01
 tracemeter report --db run.db
 ```
 
-![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif)
+![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif?v=0.11.0)
 
 ## Track separate projects
 

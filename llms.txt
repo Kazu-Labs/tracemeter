@@ -4,10 +4,10 @@ TraceMeter records LLM costs, latency, and errors in local SQLite and displays t
 
 ## Quickstart
 
-Use Python 3.9+ in a virtual environment. Run the GitHub preview from any directory. From a checkout, install `.` instead. No API keys are needed.
+Use Python 3.9+ in a virtual environment. Choose **Explore sample data** for 71 offline runs without an API key.
 
 ```sh
-python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+python -m pip install "tracemeter==0.11.0"
 python -m tracemeter
 ```
 

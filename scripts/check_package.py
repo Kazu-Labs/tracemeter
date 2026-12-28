@@ -30,12 +30,13 @@ def check(wheel, tag=None):
     readme = metadata.get_payload(decode=True).decode()
     requirement = f"tracemeter=={version}"
     if (
-        f'uvx --from "{requirement}" tracemeter' not in readme
+        readme.strip() != (ROOT / "README.md").read_text(encoding="utf-8").strip()
+        or f"uvx tracemeter@{version}" not in readme
         or f'python -m pip install "{requirement}"' not in readme
         or "archive/refs/heads/main.zip" in readme
         or "preview-only" in readme
     ):
-        raise SystemExit("The package quickstart must install the version being released")
+        raise SystemExit("The packaged README must match README.md and pin the release version")
 
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)

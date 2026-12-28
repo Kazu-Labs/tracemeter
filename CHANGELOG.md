@@ -2,13 +2,12 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
-## [0.11.0] - Unreleased
+## [0.11.0] - 2026-12-28
 
 - Filter whole traces by pricing coverage and review incomplete calls directly from Overview or Insights.
 - Inspect saved per-token rates and charges on new estimates. Raw step data is collapsed by default.
 - Set an optional median latency limit in model evaluations and see why a model misses either requirement.
 - Download the matching Node.js package directly from the Python launcher, including offline installs.
-
 - Test capture offline, detect installed clients and confirm new calls from the launcher.
 - Rank model changes by estimated savings and show priced-call coverage in Insights.
 - Evaluate recorded answers against shared cases locally, compare cost and latency at a chosen pass rate and preview optional paid OpenAI evaluations.

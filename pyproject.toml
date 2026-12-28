@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "tracemeter"
 version = "0.11.0"
 description = "Trace LLM costs, latency, and failures in a local dashboard with SQLite storage and OpenTelemetry support."
-dynamic = ["readme"]
+readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
 authors = [{ name = "Kazu Labs" }]
@@ -86,9 +86,6 @@ Issues = "https://github.com/Kazu-Labs/tracemeter/issues"
 
 [project.scripts]
 tracemeter = "tracemeter.cli:main"
-
-[tool.hatch.metadata.hooks.custom]
-path = "scripts/package_readme.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tracemeter"]

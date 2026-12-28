@@ -17,10 +17,10 @@ Open `sample.html` in a browser. The report works offline. Run the check again w
 
 ## GitHub Actions example
 
-The example uses the GitHub preview. For reproducible checks, replace `refs/heads/main` in the archive URL with a tested commit SHA or install a pinned release with the same options. Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
+Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
 
 ```yaml
-- run: python -m pip install "tracemeter @ https://github.com/Kazu-Labs/tracemeter/archive/refs/heads/main.zip"
+- run: python -m pip install "tracemeter==0.11.0"
 - name: Run evaluation
   run: tracemeter run --name evaluation evaluate.py
   env:
@@ -38,11 +38,11 @@ The example uses the GitHub preview. For reproducible checks, replace `refs/head
 
 ## Pull request comparisons
 
-Generate two separate SQLite files from equivalent inputs on a Linux runner with Python 3.9+. For a local checkout of TraceMeter, add this step after collecting the files.
+Generate two separate SQLite files from equivalent inputs on a Linux runner with Python 3.9+. Add this step after collecting the files.
 
 ```yaml
 - name: Compare model runs
-  uses: ./
+  uses: Kazu-Labs/tracemeter@v0.11.0
   with:
     baseline: previous.db
     current: current.db
@@ -52,7 +52,7 @@ Generate two separate SQLite files from equivalent inputs on a Linux runner with
     max-error-increase-pp: '1'
 ```
 
-In another repository, replace `./` with `Kazu-Labs/tracemeter@COMMIT_SHA` using a reviewed revision that contains `action.yml`. Each limit is optional. Missing cost data prevents a cost comparison and fails an enabled cost limit. For a local preview, run `tracemeter compare --baseline previous.db --db current.db --markdown --monthly-runs 100000`.
+For a fully pinned workflow, replace `v0.11.0` with its reviewed commit SHA. Each limit is optional. Missing cost data prevents a cost comparison and fails an enabled cost limit. For a local preview, run `tracemeter compare --baseline previous.db --db current.db --markdown --monthly-runs 100000`.
 
 By default only the job summary receives the aggregate table. It omits names, models, error text, attributes and IDs. For a trusted same-repository pull request, set `comment: 'true'` and `token: ${{ github.token }}` under `with`, grant `pull-requests: write` alongside `contents: read` and provide the GitHub CLI. The Action creates or updates its marked GitHub Actions bot comment. Fork PRs skip comments. Do not grant write tokens to untrusted code. Keep databases private and review spend figures before posting them.
 
