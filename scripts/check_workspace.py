@@ -92,6 +92,17 @@ def check(page, python, folder):
         page.goto(url)
         page.click('a[href$="#connect"]')
         expect(find("#runCommand")).to_be_visible()
+        page.click("#nodeSetup")
+        expect(find("#nodeGuide")).to_contain_text(url + "/space/local/v1/traces")
+        with page.expect_download() as sdk:
+            page.click("#nodeGuide a[download]")
+        assert sdk.value.suggested_filename == "tracemeter-node.tgz"
+        page.click("#pythonSetup")
+        page.click("#offlineTest")
+        expect(find("#offlineResult")).to_contain_text("read back")
+        find("#client").select_option("gemini")
+        expect(find("#runCommand")).to_contain_text("--provider gemini")
+        expect(find("#captureStatus")).to_contain_text("Waiting for a new run")
         page.keyboard.press("Escape")
         page.click("#spaces")
         page.click('a[href="/space/p-support/"]')

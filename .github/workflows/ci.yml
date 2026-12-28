@@ -6,6 +6,14 @@ on:
   pull_request:
 
 jobs:
+  node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test sdk/js/test.js
   test:
     # Python 3.9 builds are available on 24.04 but not 26.04.
     runs-on: ubuntu-24.04
@@ -29,8 +37,19 @@ jobs:
           python -m venv "$RUNNER_TEMP/offline"
           source "$RUNNER_TEMP/offline/bin/activate"
           python -m pip install ".[openai]"
+          tracemeter doctor --test
+          tracemeter evaluate --example
           tracemeter run --db "$RUNNER_TEMP/run.db" --name orders examples/offline.py
           tracemeter check --db "$RUNNER_TEMP/run.db" --require-model-calls --max-cost 0.01 --max-errors 0
           tracemeter report --db "$RUNNER_TEMP/run.db" -o "$RUNNER_TEMP/summary.html"
+          tracemeter run --db "$RUNNER_TEMP/reference.db" --name orders examples/offline.py
+      - name: Check local comparison action
+        if: matrix.python-version == '3.12'
+        uses: ./
+        with:
+          baseline: ${{ runner.temp }}/reference.db
+          current: ${{ runner.temp }}/run.db
+          max-cost-increase-pct: '0'
+          monthly-runs: '10000'
       - run: pip install -e ".[dev,server]"
       - run: python -m pytest -q

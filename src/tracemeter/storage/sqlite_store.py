@@ -165,6 +165,7 @@ class SqliteStore:
         status: Optional[str] = None,
         *,
         totals: bool = True,
+        pricing: Optional[str] = None,
         trace_ids: Optional[list[str]] = None,
         error: Optional[str] = None,
         min_ms: Optional[float] = None,
@@ -182,7 +183,7 @@ class SqliteStore:
         cost_filter = min_cost is not None or max_cost is not None
         measures = (
             ""
-            if not (totals or duration_filter or cost_filter)
+            if not (totals or duration_filter or cost_filter or pricing)
             else f"""
                    , MAX(end_time) AS ended, COUNT(*) AS span_count,
                    COALESCE(SUM({_COST}), 0) AS cost,
@@ -204,8 +205,14 @@ class SqliteStore:
         if error:
             query += " AND MAX(instr(lower(error_message), lower(?))) > 0"
             params.append(error)
-        if cost_filter:
+        if pricing not in (None, "priced", "unpriced", "unmeasured"):
+            raise ValueError("Unknown pricing filter")
+        if cost_filter or pricing == "priced":
             query += " AND unknown = 0 AND priced_steps > 0"
+        if pricing == "unpriced":
+            query += " AND unknown > 0"
+        elif pricing == "unmeasured":
+            query += " AND unknown = 0 AND priced_steps = 0"
         for metric, low, high in (
             ("ROUND((ended - started) * 1000, 3)", min_ms, max_ms),
             ("ROUND(cost, 8)", min_cost, max_cost),

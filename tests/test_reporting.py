@@ -134,3 +134,15 @@ def test_report_redaction(tmp_path):
     explicit = named.read_text(encoding="utf-8")
     assert "&lt;script&gt;private-name" in explicit and "<script>" not in explicit
     assert "private-content" not in explicit and "private-error" not in explicit
+
+
+def test_private_markdown_comparison(tmp_path, capsys):
+    before = sample(tmp_path / "before.db", [0.01, 0.01])
+    after = sample(tmp_path / "after.db", [0.02, 0.02])
+    args = ["compare", "--baseline", before, "--markdown", "--monthly-runs", "10000", "--db"]
+    assert run(*args, after) == 0
+    result = capsys.readouterr().out
+    assert "+$100.00" in result and "private" not in result
+    assert "Tokens per run | —" in result and "Small sample" in result
+    assert run(*args, sample(tmp_path / "unknown.db", [None])) == 0
+    assert "Estimated change" not in capsys.readouterr().out

@@ -35,7 +35,7 @@ async function load(title, path, params, render, ready) {
     const data = await get(path, params, signal);
     if (signal.aborted) return;
     body.innerHTML = render(data);
-    if (path === "example") wireSteps(body);
+    if (path === "example") wireSteps(body, data.spans);
     else if (data.trace_id) wireTrace(body, data, signal);
     ready?.(data);
   } catch (e) {
@@ -59,7 +59,18 @@ function failure(spans) {
   </section>`;
 }
 
-function wireSteps(box) {
+function wireSteps(box, spans) {
+  // Raw attributes can contain sensitive details. Render them only on request.
+  box.querySelectorAll(".raw-step").forEach((button, index) => {
+    const raw = button.nextElementSibling;
+    button.onclick = () => {
+      const show = raw.hidden;
+      raw.textContent = show ? JSON.stringify(spans[index], null, 2) : "";
+      raw.hidden = !show;
+      button.setAttribute("aria-expanded", String(show));
+      button.textContent = show ? "Hide raw data" : "Show raw data";
+    };
+  });
   for (const inspect of box.querySelectorAll("[data-step]")) {
     const step = box.querySelectorAll("details")[Number(inspect.dataset.step)];
     inspect.onclick = () => {
@@ -72,7 +83,7 @@ function wireSteps(box) {
 
 export function wireTrace(box, { trace_id, spans, review, management }) {
   traceActions(box, trace_id);
-  wireSteps(box);
+  wireSteps(box, spans);
   if (!review) return;
   const root = spans.find((s) => !s.parent_span_id) || spans[0];
   const run = { trace_id, name: root.name, start_time: root.start_time };
@@ -129,6 +140,99 @@ export function wireTrace(box, { trace_id, spans, review, management }) {
     add("Delete…", () => confirmDelete(run), "plain remove-run");
 }
 
+function priceLines(attrs, total) {
+  if (!Number.isFinite(total)) return "";
+  const lines = [];
+  let sum = 0;
+  for (const [kind, label] of [
+    ["input", "Input"],
+    ["cached", "Cached input"],
+    ["write", "Cache write"],
+    ["write_1h", "1h cache write"],
+    ["output", "Output"],
+  ]) {
+    const prefix = "tracemeter.price." + kind;
+    const tokens = attrs[prefix + ".tokens"];
+    const rate = attrs[prefix + ".per_million"];
+    if (tokens == null && rate == null) continue;
+    if (
+      !Number.isSafeInteger(tokens) ||
+      tokens <= 0 ||
+      !Number.isFinite(rate) ||
+      rate < 0
+    )
+      return "";
+    const cost = (tokens * rate) / 1e6;
+    sum += cost;
+    lines.push(
+      `<div><span>${label}<small>${count(tokens)} × $${rate} / 1M</small></span><strong>${money(cost)}</strong></div>`,
+    );
+  }
+  // Old traces and direct provider charges may have no recorded rate schedule.
+  if (
+    !lines.length ||
+    !Number.isFinite(sum) ||
+    Math.abs(total - sum) > 0.0000000051
+  )
+    return "";
+  return `<div class="price-lines" role="group" aria-label="Cost calculation">${lines.join("")}<div><strong>Estimated cost</strong><strong>${money(total)}</strong></div></div>`;
+}
+
+function stepSummary(attrs, measurement) {
+  const info = [];
+  const timing = attrs["tracemeter.ttft_ms"];
+  if (attrs["gen_ai.system"]) info.push(esc(attrs["gen_ai.system"]));
+  if (attrs["gen_ai.operation.name"])
+    info.push(esc(attrs["gen_ai.operation.name"]));
+  if (Number.isFinite(timing)) info.push(`First token in ${ms(timing)}`);
+  const reasoning = attrs["tracemeter.usage.reasoning_tokens"];
+  if (Number.isSafeInteger(reasoning) && reasoning > 0)
+    info.push(`${count(reasoning)} reasoning tokens`);
+  if (
+    !measurement.model_call &&
+    measurement.known_cost == null &&
+    !measurement.unpriced
+  )
+    info.push("Timing only");
+  const summary = info.length
+    ? `<small class="step-info">${info.join(" · ")}</small>`
+    : "";
+  return summary + priceNote(attrs, measurement.known_cost);
+}
+function priceNote(attrs, total) {
+  const src = attrs["tracemeter.price.source"];
+
+  const source = new Map([
+    ["provider", "Cost reported by provider"],
+    ["example", "Example rates"],
+    ["bundled", "Bundled rates"],
+    ["feed", "Downloaded rates"],
+    ["custom", "Custom rates"],
+  ]).get(src);
+  const date = attrs["tracemeter.price.as_of"];
+  const labels = [
+    source,
+    date && date !== "unspecified" ? esc(date) : "",
+    attrs["tracemeter.batch"] ? "Batch" : "",
+  ];
+  const lines = source && src !== "provider" ? priceLines(attrs, total) : "";
+  if (lines)
+    return `<small>${labels.filter(Boolean).join(" · ")} · USD per million tokens</small>${lines}`;
+  for (const [key, label] of [
+    ["input_tokens", "input"],
+    ["cache_read.input_tokens", "cached"],
+    ["cache_creation.input_tokens", "cache writes"],
+    ["output_tokens", "output"],
+  ]) {
+    const value = attrs["gen_ai.usage." + key];
+    if (Number.isSafeInteger(value) && value > 0)
+      labels.push(count(value) + " " + label);
+  }
+  return labels.some(Boolean)
+    ? "<small>" + labels.filter(Boolean).join(" · ") + "</small>"
+    : "";
+}
+
 function takeaway(spans, measurements, total) {
   const missing = measurements.findIndex((m) => m.unpriced);
   let title, hint, index;
@@ -137,12 +241,25 @@ function takeaway(spans, measurements, total) {
     const a = spans[missing].attributes;
     const usage =
       m.model_call &&
-      a["gen_ai.usage.input_tokens"] == null &&
-      a["gen_ai.usage.output_tokens"] == null;
-    title = usage ? "Missing token usage" : "Missing price";
+      (a["gen_ai.usage.input_tokens"] == null ||
+        (a["gen_ai.usage.output_tokens"] == null &&
+          !["embedding", "embeddings"].includes(a["gen_ai.operation.name"]) &&
+          !String(a["gen_ai.request.model"] || "")
+            .toLowerCase()
+            .includes("embed")));
+    const model = a["gen_ai.request.model"] || a["gen_ai.response.model"];
+    title = usage
+      ? "Missing token usage"
+      : model
+        ? "Missing price · " + esc(model)
+        : "Missing model ID";
     hint = usage
       ? "Request token usage from your provider and read streams to the end."
-      : "Check the model ID and available rates with <code>tracemeter prices status</code>.";
+      : !model
+        ? "Include the provider model ID or set a verified cost on this step."
+        : a["gen_ai.system"] === "ollama"
+          ? "Local inference has no default price. Add your compute rates to a custom pricing file or record an explicit cost."
+          : "Check rates with <code>tracemeter prices status</code>. For an unlisted model or tier, add a custom rate and record a new run.";
     index = missing;
   } else if (!measurements.some((m) => m.model_call)) {
     title = "No model calls detected";
@@ -226,7 +343,7 @@ export function waterfall(
   <small>${date(start)} · ${spans.length} ${spans.length === 1 ? "step" : "steps"}${slowest ? " · Slowest call " + ms(latency(slowest)) : ""}${failures ? " · " + failures + " failed" : ""}</small>
  ${forecast(review)}
  ${failure(spans)}${guidance}
- <h3>Timeline</h3><p>Expand a step to inspect its attributes.</p>${spans
+ <h3>Timeline</h3><p>Expand a step to see timing, usage and cost details.</p>${spans
    .map((s, i) => {
      const attrs = s.attributes;
      const model =
@@ -244,7 +361,9 @@ export function waterfall(
   <span class="track"><b style="left:${left}%;width:${width}%"></b></span>
   <span>${ms(latency(s))}</span><span>${cost}</span></summary>
   ${s.error_message ? `<div class="bad">${esc(s.error_message)}</div>` : ""}
-  <pre>${esc(JSON.stringify(s, null, 2))}</pre></details>`;
+  ${stepSummary(attrs, measurements[i])}
+  <button class="plain raw-step" aria-expanded="false">Show raw data</button>
+  <pre hidden></pre></details>`;
    })
    .join("")}`;
 }

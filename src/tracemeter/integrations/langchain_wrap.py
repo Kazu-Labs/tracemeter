@@ -29,7 +29,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 from tracemeter import semconv
-from tracemeter.integrations._common import _set_cost
+from tracemeter.integrations._common import _set_cost, _metadata
 from tracemeter.tracer import Tracer, get_default_tracer
 
 # Substrings matched (in order) against a call's `serialized["id"]` module
@@ -69,7 +69,7 @@ def _extract_model(serialized: Optional[dict], kwargs: dict) -> Optional[str]:
     return serialized_kwargs.get("model") or serialized_kwargs.get("model_name")
 
 
-def _extract_usage(response: Any) -> tuple[int, int, int]:
+def _extract_usage(response: Any, span, system):
     """Prefers each generation's `usage_metadata` (langchain-core's
     provider-normalized token accounting, present since ~0.2), falling back
     to the older provider-specific `llm_output["token_usage"]` shape."""
@@ -78,17 +78,19 @@ def _extract_usage(response: Any) -> tuple[int, int, int]:
             message = getattr(generation, "message", None)
             usage = getattr(message, "usage_metadata", None) if message else None
             if usage:
+                _metadata(span, message, system)
                 details = usage.get("output_token_details") or {}
                 return (
-                    usage.get("input_tokens") or 0,
-                    usage.get("output_tokens") or 0,
+                    usage.get("input_tokens"),
+                    usage.get("output_tokens"),
                     details.get("reasoning") or 0,
                 )
     llm_output = getattr(response, "llm_output", None) or {}
     token_usage = llm_output.get("token_usage") or llm_output.get("usage") or {}
+    _metadata(span, {"usage": token_usage}, system)
     return (
-        token_usage.get("prompt_tokens") or token_usage.get("input_tokens") or 0,
-        token_usage.get("completion_tokens") or token_usage.get("output_tokens") or 0,
+        token_usage.get("prompt_tokens", token_usage.get("input_tokens")),
+        token_usage.get("completion_tokens", token_usage.get("output_tokens")),
         0,
     )
 
@@ -134,7 +136,9 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
     def on_llm_start(self, serialized: dict, prompts: list, *, run_id: UUID, **kwargs: Any) -> Any:
         self._start(run_id, serialized, kwargs)
 
-    def on_chat_model_start(self, serialized: dict, messages: list, *, run_id: UUID, **kwargs: Any) -> Any:
+    def on_chat_model_start(
+        self, serialized: dict, messages: list, *, run_id: UUID, **kwargs: Any
+    ) -> Any:
         self._start(run_id, serialized, kwargs)
 
     def on_llm_new_token(self, token: str, *, run_id: UUID, **kwargs: Any) -> Any:
@@ -149,8 +153,13 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
         entry = self._runs.pop(run_id, None)
         if entry is None:
             return
-        span, span_ctx, system, model = entry["span"], entry["span_ctx"], entry["system"], entry["model"]
-        in_tok, out_tok, reason_tok = _extract_usage(response)
+        span, span_ctx, system, model = (
+            entry["span"],
+            entry["span_ctx"],
+            entry["system"],
+            entry["model"],
+        )
+        in_tok, out_tok, reason_tok = _extract_usage(response, span, system)
         response_model = (getattr(response, "llm_output", None) or {}).get("model_name") or model
         span.set_attributes(
             {
@@ -161,7 +170,8 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
         )
         if reason_tok:
             span.set_attribute(semconv.GEN_AI_USAGE_REASONING_TOKENS, reason_tok)
-        _set_cost(span, system, response_model or model, in_tok, out_tok, reason_tok)
+        # LangChain reports reasoning as a subset of total output tokens.
+        _set_cost(span, system, response_model or model, in_tok, out_tok, 0)
         span_ctx.__exit__(None, None, None)
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> Any:

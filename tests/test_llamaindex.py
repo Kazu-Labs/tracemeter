@@ -52,7 +52,9 @@ def test_llm_event_records_span_and_cost(tmp_path):
 def test_extracts_system_from_class_name(tmp_path):
     handler, store = make_handler(tmp_path)
 
-    event_id = handler.on_event_start(CBEventType.LLM, {EventPayload.SERIALIZED: ANTHROPIC_SERIALIZED})
+    event_id = handler.on_event_start(
+        CBEventType.LLM, {EventPayload.SERIALIZED: ANTHROPIC_SERIALIZED}
+    )
     raw = SimpleNamespace(usage=SimpleNamespace(input_tokens=200, output_tokens=80))
     response = ChatResponse(message=ChatMessage(role="assistant", content="hi"), raw=raw)
     handler.on_event_end(CBEventType.LLM, {EventPayload.RESPONSE: response}, event_id=event_id)
@@ -87,7 +89,8 @@ def test_unknown_model_reports_cost_unknown(tmp_path):
     handler, store = make_handler(tmp_path)
 
     event_id = handler.on_event_start(
-        CBEventType.LLM, {EventPayload.SERIALIZED: {"class_name": "some_other_llm", "model": "mystery-model"}}
+        CBEventType.LLM,
+        {EventPayload.SERIALIZED: {"class_name": "some_other_llm", "model": "mystery-model"}},
     )
     raw = SimpleNamespace(usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5))
     response = ChatResponse(message=ChatMessage(role="assistant", content="hi"), raw=raw)
@@ -97,3 +100,12 @@ def test_unknown_model_reports_cost_unknown(tmp_path):
     attrs = spans[0]["attributes"]
     assert attrs["gen_ai.system"] == "llamaindex"
     assert attrs["tracemeter.cost.unknown"] is True
+
+
+def test_absent_usage_is_not_a_free_call(tmp_path):
+    handler, store = make_handler(tmp_path)
+    event_id = handler.on_event_start(CBEventType.LLM, {EventPayload.SERIALIZED: OPENAI_SERIALIZED})
+    handler.on_event_end(CBEventType.LLM, {}, event_id=event_id)
+    attrs = store.get_trace_spans(store.list_traces()[0]["trace_id"])[0]["attributes"]
+    assert attrs["tracemeter.cost.unknown"]
+    assert "tracemeter.cost.usd" not in attrs

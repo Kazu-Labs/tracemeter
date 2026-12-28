@@ -2,7 +2,20 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
-## [0.10.0] - Unreleased
+## [0.11.0] - 2026-12-28
+
+- Filter whole traces by pricing coverage and review incomplete calls directly from Overview or Insights.
+- Inspect saved per-token rates and charges on new estimates. Raw step data is collapsed by default.
+- Set an optional median latency limit in model evaluations and see why a model misses either requirement.
+- Download the matching Node.js package directly from the Python launcher, including offline installs.
+- Test capture offline, detect installed clients and confirm new calls from the launcher.
+- Rank model changes by estimated savings and show priced-call coverage in Insights.
+- Evaluate recorded answers against shared cases locally, compare cost and latency at a chosen pass rate and preview optional paid OpenAI evaluations.
+- Estimate cache, batch and long-context pricing with dated custom rates and local pricing history.
+- Add Gemini, Bedrock Converse, Ollama and OpenRouter integrations plus a local Node.js and Vercel AI SDK package.
+- Compare usage in Markdown and automate checks and optional pull request comments with the GitHub Action.
+
+## [0.10.0] - 2026-12-26
 
 - Open TraceMeter with `tracemeter`. Explore sample data, trace a script or return to a project. The launcher and `run --open` find an available port automatically.
 - Review estimated spend at 10,000 similar runs, cheaper model candidates and findings linked to individual steps or comparisons.
@@ -10,7 +23,7 @@ Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https:/
 - Switch projects, resume your last view and remove local runs with confirmation.
 - FastAPI and Uvicorn are now standard dependencies. The `server` extra remains compatible.
 
-## [0.9.0] - Unreleased
+### Included changes from the 0.9 development cycle
 
 - Move from the demo to a live trace without stopping the demo. **Trace your app** prepares install and launch commands for your Python file and client.
 - Check the installed version and source with `tracemeter doctor`. The GitHub quickstart works without Git, and the PyPI description now installs the exact release it documents.
@@ -28,7 +41,7 @@ Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https:/
 - Filter whole traces by error message, duration and cost. Bookmark traces in your browser or copy a local link to the timeline.
 - Inspect the slowest model call and failed steps at a glance. Press `/` to search and `?` to open the guide.
 
-## [0.8.0] - Unreleased
+### Included changes from the 0.8 development cycle
 
 - `run` prints a summary on interactive stderr. Use `--summary` or `--no-summary` before the script to override the default.
 - `demo --open` and `serve --open` launch the local dashboard after the server starts.

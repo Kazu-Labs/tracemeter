@@ -28,7 +28,7 @@ import binascii
 from typing import Any, Optional
 
 from tracemeter import semconv
-from tracemeter.pricing.engine import compute_cost
+from tracemeter.pricing.engine import record_price
 from tracemeter.tracer import Span
 
 
@@ -49,17 +49,19 @@ def _maybe_compute_cost(attributes: dict[str, Any]) -> None:
     output_tokens = attributes.get(semconv.GEN_AI_USAGE_OUTPUT_TOKENS)
     if model is None or (input_tokens is None and output_tokens is None):
         return
-    cost = compute_cost(
+    if output_tokens is None and attributes.get(semconv.GEN_AI_OPERATION_NAME) in (
+        "embeddings",
+        "embedding",
+    ):
+        output_tokens = 0
+    record_price(
+        attributes,
+        attributes.get(semconv.GEN_AI_SYSTEM),
         model,
-        input_tokens=input_tokens or 0,
-        output_tokens=output_tokens or 0,
-        reasoning_tokens=attributes.get(semconv.GEN_AI_USAGE_REASONING_TOKENS) or 0,
-        system=attributes.get(semconv.GEN_AI_SYSTEM),
+        input_tokens,
+        output_tokens,
+        attributes.get(semconv.GEN_AI_USAGE_REASONING_TOKENS, 0),
     )
-    if cost is None:
-        attributes[semconv.TRACEMETER_COST_UNKNOWN] = True
-    else:
-        attributes[semconv.TRACEMETER_COST_USD] = cost
 
 
 def _finalize_span(
@@ -133,9 +135,7 @@ def _normalize_id(raw: Optional[str], expected_hex_len: int) -> Optional[str]:
     if not raw:
         return None
     candidate = raw.lower()
-    if len(candidate) == expected_hex_len and all(
-        c in "0123456789abcdef" for c in candidate
-    ):
+    if len(candidate) == expected_hex_len and all(c in "0123456789abcdef" for c in candidate):
         return candidate
     try:
         return base64.b64decode(raw).hex()

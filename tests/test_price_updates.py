@@ -140,3 +140,20 @@ def test_refresh_is_nonblocking_and_loaded_by_running_engine(cache, monkeypatch)
     updates._lock.release()
     assert calls == [updates.FEED]
     assert engine.compute_cost("openai-1", 1000) == 0.005
+
+
+def test_archived_feed_is_available_offline(cache, monkeypatch, capsys):
+    assert command("enable") == 0
+    table = json.loads(cache.read_text())
+    table["as_of"] = "2022-01-01"
+    cache.write_text(json.dumps(table))
+    monkeypatch.setattr(
+        updates, "urlopen", lambda *a, **kw: io.BytesIO(json.dumps(feed(0.000005)).encode())
+    )
+    assert command("refresh") == 0
+    assert command("history") == 0
+    assert "archived 2022-01-01" in capsys.readouterr().out
+    monkeypatch.setattr(updates, "active_prices", lambda: pytest.fail("unexpected refresh"))
+    assert PricingEngine().quote("openai-1", 1000, as_of="2022-04-01") == dict(
+        usd=0.003, source="feed", as_of="2022-01-01"
+    )

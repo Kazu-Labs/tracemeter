@@ -15,6 +15,8 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
+from tracemeter.pricing.billing import feed_rate, validate_schedule
+
 FEED = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 MAX_BYTES = 16 * 1024 * 1024
 DAY = 86400
@@ -53,6 +55,7 @@ def _validate(models: dict) -> None:
                 )
             ):
                 raise ValueError(f"Invalid token rates for {name}")
+            validate_schedule(rate)
 
 
 def parse_feed(data: bytes) -> dict:
@@ -68,12 +71,9 @@ def parse_feed(data: bytes) -> dict:
             continue
         if entry.get("mode") not in ("chat", "responses", "embedding"):
             continue
-        rates = {}
-        for side in ("input", "output"):
-            price = entry.get(f"{side}_cost_per_token")
-            if type(price) not in (float, int):
-                raise ValueError(f"Missing {side} token rate for {name}")
-            rates[side] = round(price * 1_000_000, 10)
+        rates = feed_rate(entry)
+        if not {"input", "output"} <= rates.keys():
+            raise ValueError(f"Missing token rate for {name}")
         models[provider][name] = rates
     _validate(models)
     return models
@@ -101,6 +101,14 @@ def refresh(path: Path) -> dict:
     try:
         with f:
             json.dump(table, f, sort_keys=True)
+        if previous and previous["models"] != models:
+            # Archive only validated public rates. No trace data or private overrides.
+            from hashlib import sha256
+
+            history = path.parent / "history"
+            history.mkdir(exist_ok=True)
+            data = json.dumps(previous, sort_keys=True).encode()
+            (history / (sha256(data).hexdigest() + ".json")).write_bytes(data)
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
@@ -114,6 +122,7 @@ def _read(path: Path, modified: int) -> dict:
         raise ValueError("Unsupported price cache")
     if not isinstance(table.get("as_of"), str):
         raise ValueError("Missing price cache date")
+    datetime.strptime(table["as_of"], "%Y-%m-%d")
     _validate(table.get("models"))
     return table
 
@@ -154,3 +163,18 @@ def active_prices() -> dict:
         except RuntimeError:
             _lock.release()
     return table
+
+
+def historical_prices(day):
+    """Use only local snapshots. A historical lookup never starts a refresh."""
+    root = directory()
+    if not (root / "enabled").is_file():
+        return []
+    files = [
+        root / "prices.json",
+        *sorted(
+            (root / "history").glob("*.json"), key=lambda p: p.stat().st_mtime_ns, reverse=True
+        ),
+    ]
+    found = [t for t in map(cached, files) if t and t["as_of"] <= day]
+    return sorted(found, key=lambda t: t["as_of"], reverse=True)

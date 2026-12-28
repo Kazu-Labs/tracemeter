@@ -30,7 +30,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 from tracemeter import semconv
-from tracemeter.integrations._common import _set_cost
+from tracemeter.integrations._common import _set_cost, _metadata
 from tracemeter.tracer import Tracer, get_default_tracer
 
 # Matched against a call's `class_name()` (e.g. "openai_llm", "anthropic_llm")
@@ -68,21 +68,25 @@ def _extract_model(serialized: dict) -> Optional[str]:
     return serialized.get("model") or serialized.get("model_name")
 
 
-def _extract_usage(raw: Any) -> tuple[int, int]:
+def _extract_usage(raw: Any) -> tuple[Optional[int], Optional[int]]:
     """LlamaIndex LLM integrations set `response.raw` to the underlying
     provider SDK's own response object (or, for some integrations, a
     plain dict) -- the same shape openai_wrap/litellm_wrap already know
     how to read token usage from."""
     if raw is None:
-        return (0, 0)
+        return (None, None)
     usage = getattr(raw, "usage", None)
     if usage is None and isinstance(raw, dict):
         usage = raw.get("usage")
     if usage is None:
-        return (0, 0)
-    get = (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
-    input_tokens = get("prompt_tokens") or get("input_tokens") or 0
-    output_tokens = get("completion_tokens") or get("output_tokens") or 0
+        return (None, None)
+    get = (
+        (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
+    )
+    input_tokens = get("prompt_tokens") if get("prompt_tokens") is not None else get("input_tokens")
+    output_tokens = (
+        get("completion_tokens") if get("completion_tokens") is not None else get("output_tokens")
+    )
     return (input_tokens, output_tokens)
 
 
@@ -123,7 +127,12 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
             },
         )
         span = span_ctx.__enter__()
-        self._runs[event_id] = {"span_ctx": span_ctx, "span": span, "system": system, "model": model}
+        self._runs[event_id] = {
+            "span_ctx": span_ctx,
+            "span": span,
+            "system": system,
+            "model": model,
+        }
         return event_id
 
     def on_event_end(
@@ -136,7 +145,12 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
         entry = self._runs.pop(event_id, None)
         if entry is None:
             return
-        span, span_ctx, system, model = entry["span"], entry["span_ctx"], entry["system"], entry["model"]
+        span, span_ctx, system, model = (
+            entry["span"],
+            entry["span_ctx"],
+            entry["system"],
+            entry["model"],
+        )
 
         payload = payload or {}
         if EventPayload.EXCEPTION in payload:
@@ -146,7 +160,14 @@ class TraceMeterCallbackHandler(BaseCallbackHandler):
 
         response = payload.get(EventPayload.RESPONSE) or payload.get(EventPayload.COMPLETION)
         raw = getattr(response, "raw", None)
+        _metadata(span, raw, system)
         in_tok, out_tok = _extract_usage(raw)
+        if in_tok is not None and system == "anthropic":
+            in_tok += span.attributes.get(
+                "gen_ai.usage.cache_read.input_tokens", 0
+            ) + span.attributes.get("gen_ai.usage.cache_creation.input_tokens", 0)
+        if event_type == CBEventType.EMBEDDING and out_tok is None:
+            out_tok = 0
         span.set_attributes(
             {
                 semconv.GEN_AI_RESPONSE_MODEL: model,

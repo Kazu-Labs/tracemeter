@@ -25,13 +25,20 @@ def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     usage = getattr(response, "usage", None)
     if usage is None:
         return None
-    input_tokens = getattr(usage, "prompt_tokens", 0) or 0
-    output_tokens = getattr(usage, "completion_tokens", 0) or 0
+    input_tokens = getattr(usage, "prompt_tokens", None)
+    output_tokens = getattr(usage, "completion_tokens", None)
+    if input_tokens is None or output_tokens is None:
+        return None
     reasoning_tokens = 0
     details = getattr(usage, "completion_tokens_details", None)
     if details is not None:
         reasoning_tokens = getattr(details, "reasoning_tokens", 0) or 0
     return (input_tokens, output_tokens, reasoning_tokens)
+
+
+def _embedding_usage(response):
+    tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
+    return None if tokens is None else (tokens, 0, 0)
 
 
 def _field(obj: Any, key: str, default: Any = None) -> Any:
@@ -59,7 +66,10 @@ def _response_metadata(span, event: Any) -> Optional[str]:
     status = _field(response, "status", None)
     if status:
         span.set_attribute("openai.response.status", status)
-    if status in ("failed", "cancelled") or _field(event, "type", "") in ("response.failed", "error"):
+    if status in ("failed", "cancelled") or _field(event, "type", "") in (
+        "response.failed",
+        "error",
+    ):
         # Do not copy the provider's error payload, which can contain user input.
         span.status = "error"
         span.error_message = "OpenAI response " + (status or "failed")
@@ -70,12 +80,14 @@ def _is_streaming(kwargs: dict) -> bool:
     return bool(kwargs.get("stream"))
 
 
-def instrument_openai(client: Any, tracer: Optional[Tracer] = None) -> Any:
+def instrument_openai(client: Any, tracer: Optional[Tracer] = None, *, system="openai") -> Any:
     """Instrument an OpenAI (or AsyncOpenAI) client instance in place.
 
     Wraps Chat Completions, Responses and embeddings when available.
     Returns the same client for convenience.
     """
+    if getattr(getattr(client, "base_url", None), "host", None) == "openrouter.ai":
+        system = "openrouter"
     for resource, operation in (
         (getattr(getattr(client, "chat", None), "completions", None), "chat"),
         (getattr(client, "embeddings", None), "embeddings"),
@@ -87,10 +99,14 @@ def instrument_openai(client: Any, tracer: Optional[Tracer] = None) -> Any:
         instrument_create_method(
             resource,
             "create",
-            system="openai",
+            system=system,
             operation=operation,
             extract_model=_extract_model,
-            extract_usage=_response_usage if responses else _extract_usage,
+            extract_usage=_response_usage
+            if responses
+            else _embedding_usage
+            if operation == "embeddings"
+            else _extract_usage,
             is_streaming=_is_streaming if operation != "embeddings" else lambda kwargs: False,
             tracer=tracer,
             response_metadata=_response_metadata if responses else None,

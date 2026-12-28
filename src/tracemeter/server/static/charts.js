@@ -54,7 +54,7 @@ function spark(field, color) {
   const max = days.reduce((max, d) => Math.max(max, d[field] || 0), 1e-8);
   return `<svg class="spark" viewBox="-3 -3 100 38" aria-hidden="true">${line(coordinates(field, 94, 32, max), 32, field, color)}</svg>`;
 }
-export function summary(stats) {
+export function summary(stats, reviewPricing) {
   days = series(
     stats.daily.map((d) =>
       d.priced_steps ? d : { ...d, total_cost_usd: null },
@@ -62,9 +62,16 @@ export function summary(stats) {
   );
   const missing = stats.unmeasured_runs;
   $("#costCoverage").textContent = missing
-    ? `${count(missing)} of ${count(stats.trace_count)} ${stats.trace_count === 1 ? "run" : "runs"} ${missing === 1 ? "has" : "have"} no cost data. Open a run to check what was recorded.`
+    ? `${count(missing)} of ${count(stats.trace_count)} ${stats.trace_count === 1 ? "run" : "runs"} ${missing === 1 ? "has" : "have"} no cost data. `
     : "";
 
+  if (missing && $("#pricing").value !== "unmeasured") {
+    const link = document.createElement("button");
+    link.className = "plain pricing-link";
+    link.textContent = "Review runs";
+    link.onclick = () => reviewPricing("unmeasured");
+    $("#costCoverage").append(link);
+  }
   const cost = stats.total_cost_usd;
   const headline =
     !stats.priced_steps && !stats.unknown_cost_span_count
@@ -76,9 +83,11 @@ export function summary(stats) {
           : money(cost);
   const notes = [
     stats.unknown_cost_span_count
-      ? `<span class="warn">+ ${count(stats.unknown_cost_span_count)} unpriced</span>`
+      ? $("#pricing").value === "unpriced"
+        ? `${count(stats.unknown_cost_span_count)} unpriced`
+        : `<button id="reviewUnpriced" class="plain pricing-link" aria-label="Review traces with unpriced steps">${count(stats.unknown_cost_span_count)} unpriced ${icon("right")}</button>`
       : "USD",
-    count(stats.span_count) + " spans",
+    count(stats.span_count) + (stats.span_count === 1 ? " span" : " spans"),
     "Per trace",
     ((100 * stats.error_trace_count) / stats.trace_count).toFixed(1) +
       "% of traces",
@@ -97,6 +106,8 @@ export function summary(stats) {
  <small>${notes[i]}</small>${days.length > 1 ? spark(field, color) : ""}</article>`,
     )
     .join("");
+  const review = $("#reviewUnpriced");
+  if (review) review.onclick = () => reviewPricing("unpriced");
 }
 function plot() {
   const box = $("#plot");

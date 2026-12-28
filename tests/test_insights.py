@@ -95,3 +95,30 @@ def test_simulator_custom_prices(tmp_path):
     assert PricingEngine(str(path)).generation_rates() == [
         {"provider": "local", "model": "custom", "input": 0, "output": 2}
     ]
+
+
+def test_savings_do_not_sum_overlapping_findings(tmp_path):
+    store = SqliteStore(tmp_path / "signals.db")
+    for i, model in enumerate(["gpt-4o", "gpt-4.1"]):
+        for j in range(3):
+            store.write_span(
+                Span(
+                    "repeat",
+                    str(i),
+                    span_id=str(i * 3 + j),
+                    start_time=i,
+                    end_time=i + 1,
+                    attributes={
+                        "gen_ai.request.model": model,
+                        "gen_ai.usage.input_tokens": 9000,
+                        "gen_ai.usage.output_tokens": 20,
+                        "tracemeter.cost.usd": 0.1 if i else 0.05,
+                    },
+                )
+            )
+    data = analyze(store)
+    actions = data["recommendations"]
+    assert {a["kind"] for a in actions} >= {"input", "repeat", "switch"}
+    assert [a.get("model") for a in actions[:2]] == ["gpt-4.1", "gpt-4o"]
+    assert data["potential_savings"] == sum(a["saved"] for a in actions[:2])
+    assert data["totals"]["calls"] == data["totals"]["priced_calls"] == 6

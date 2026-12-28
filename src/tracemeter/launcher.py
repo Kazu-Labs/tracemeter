@@ -11,6 +11,12 @@ from functools import wraps
 from importlib.machinery import PathFinder
 from pathlib import Path
 
+from tracemeter.integrations.providers import (
+    instrument_bedrock,
+    instrument_gemini,
+    instrument_ollama,
+    instrument_openrouter,
+)
 from tracemeter.browser import DashboardError, run_dashboard
 from tracemeter.projects import add_database, database
 from tracemeter.run_summary import summarize
@@ -40,9 +46,18 @@ def add_command(subparsers):
     parser.add_argument("--name", help="Group calls under one named run")
     parser.add_argument(
         "--provider",
-        choices=["auto", "openai", "anthropic", "litellm"],
+        choices=[
+            "auto",
+            "openai",
+            "anthropic",
+            "litellm",
+            "gemini",
+            "openrouter",
+            "ollama",
+            "bedrock",
+        ],
         default="auto",
-        help="auto traces OpenAI and Anthropic. Choose litellm to trace its normalized calls instead.",
+        help="Auto traces OpenAI and Anthropic. Select another provider to trace only that integration.",
     )
     parser.add_argument("-m", "--module", action="store_true", help="Run a Python module")
     parser.add_argument("program", nargs=argparse.REMAINDER, help="Script and its arguments")
@@ -63,13 +78,37 @@ def _wrap_constructor(cls, instrument):
     cls.__init__ = create
 
 
-def _instrument(module):
+def _instrument(module, provider):
     if module.__name__ == "litellm":
         if callable(getattr(module, "completion", None)):
             instrument_litellm(module)
         return
-    if module.__name__ == "openai":
-        names, wrap = ("OpenAI", "AsyncOpenAI"), instrument_openai
+    if module.__name__ == "boto3":
+        session = module.session.Session
+        original = session.client
+        if getattr(original, "_tracemeter_auto", False):
+            return
+
+        @wraps(original)
+        def client(self, service_name, *args, **kwargs):
+            obj = original(self, service_name, *args, **kwargs)
+            if service_name == "bedrock-runtime":
+                instrument_bedrock(obj)
+            return obj
+
+        client._tracemeter_auto = True
+        session.client = client
+        return
+    if module.__name__ == "google.genai":
+        names, wrap = ("Client",), instrument_gemini
+    elif module.__name__ == "ollama":
+        instrument_ollama(module)
+        names, wrap = ("Client", "AsyncClient"), instrument_ollama
+    elif module.__name__ == "openai":
+        names, wrap = (
+            ("OpenAI", "AsyncOpenAI"),
+            instrument_openrouter if provider == "openrouter" else instrument_openai,
+        )
     else:
         names, wrap = ("Anthropic", "AsyncAnthropic"), instrument_anthropic
     for name in names:
@@ -81,7 +120,8 @@ def _instrument(module):
 class _SDKLoader:
     """Delegate normal loading, then wrap clients before a from-import returns."""
 
-    def __init__(self, loader):
+    def __init__(self, loader, provider):
+        self.provider = provider
         self.loader = loader
 
     def create_module(self, spec):
@@ -89,14 +129,15 @@ class _SDKLoader:
 
     def exec_module(self, module):
         self.loader.exec_module(module)
-        _instrument(module)
+        _instrument(module, self.provider)
 
     def __getattr__(self, name):
         return getattr(self.loader, name)
 
 
 class _SDKFinder:
-    def __init__(self, names):
+    def __init__(self, names, provider):
+        self.provider = provider
         self.names = names
 
     def find_spec(self, fullname, path=None, target=None):
@@ -104,18 +145,21 @@ class _SDKFinder:
             return None
         spec = PathFinder.find_spec(fullname, path, target)
         if spec and hasattr(spec.loader, "exec_module"):
-            spec.loader = _SDKLoader(spec.loader)
+            spec.loader = _SDKLoader(spec.loader, self.provider)
         return spec
 
 
 def _install(provider):
     # Do not import optional SDKs just to instrument them. Importing an SDK
     # can read application settings before the user's script configures them.
-    names = {"openai", "anthropic"} if provider == "auto" else {provider}
+    module = {"gemini": "google.genai", "bedrock": "boto3", "openrouter": "openai"}.get(
+        provider, provider
+    )
+    names = {"openai", "anthropic"} if provider == "auto" else {module}
     for name in names:
         if sys.modules.get(name) is not None:
-            _instrument(sys.modules[name])
-    sys.meta_path.insert(sys.meta_path.index(PathFinder), _SDKFinder(names))
+            _instrument(sys.modules[name], provider)
+    sys.meta_path.insert(sys.meta_path.index(PathFinder), _SDKFinder(names, provider))
 
 
 def _run(args):

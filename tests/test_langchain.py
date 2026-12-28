@@ -33,7 +33,9 @@ def test_chat_model_records_span_and_cost(tmp_path):
         run_id=run_id,
         invocation_params={"model": "gpt-4o-mini"},
     )
-    message = AIMessage(content="hi", usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150})
+    message = AIMessage(
+        content="hi", usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150}
+    )
     result = LLMResult(generations=[[ChatGeneration(message=message)]])
     handler.on_llm_end(result, run_id=run_id)
 
@@ -59,7 +61,9 @@ def test_extracts_system_from_serialized_id(tmp_path):
         run_id=run_id,
         invocation_params={"model": "claude-3-5-sonnet-20241022"},
     )
-    message = AIMessage(content="hi", usage_metadata={"input_tokens": 200, "output_tokens": 80, "total_tokens": 280})
+    message = AIMessage(
+        content="hi", usage_metadata={"input_tokens": 200, "output_tokens": 80, "total_tokens": 280}
+    )
     result = LLMResult(generations=[[ChatGeneration(message=message)]])
     handler.on_llm_end(result, run_id=run_id)
 
@@ -113,8 +117,30 @@ def test_new_token_sets_ttft(tmp_path):
     )
     handler.on_llm_new_token("hel", run_id=run_id)
     handler.on_llm_new_token("lo", run_id=run_id)  # second call must not overwrite TTFT
-    message = AIMessage(content="hello", usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7})
+    message = AIMessage(
+        content="hello", usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7}
+    )
     handler.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id=run_id)
 
     spans = store.get_trace_spans(store.list_traces()[0]["trace_id"])
     assert "tracemeter.ttft_ms" in spans[0]["attributes"]
+
+
+def test_cache_and_reasoning_are_subsets_of_usage(tmp_path):
+    handler, store = make_handler(tmp_path)
+    handler.on_chat_model_start(
+        OPENAI_SERIALIZED, [[]], run_id="test", invocation_params={"model": "gpt-4o"}
+    )
+    message = AIMessage(
+        content="hi",
+        usage_metadata={
+            "input_tokens": 1000,
+            "output_tokens": 200,
+            "total_tokens": 1200,
+            "input_token_details": {"cache_read": 500},
+            "output_token_details": {"reasoning": 100},
+        },
+    )
+    handler.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id="test")
+    attrs = store.get_trace_spans(store.list_traces()[0]["trace_id"])[0]["attributes"]
+    assert attrs["tracemeter.cost.usd"] == 0.003875

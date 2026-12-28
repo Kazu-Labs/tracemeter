@@ -23,6 +23,8 @@ class _Run:
     failed: bool
     tokens: int
     calls: int = 0
+    priced_calls: int = 0
+    incomplete_tokens: bool = False
     missing_usage: int = 0
     missing_price: int = 0
 
@@ -46,6 +48,9 @@ def _summary(runs: list[_Run]) -> dict:
         "unmeasured": sum(
             not r.measured and not r.missing_usage and not r.missing_price for r in runs
         ),
+        "calls": sum(r.calls for r in runs),
+        "priced_calls": sum(r.priced_calls for r in runs),
+        "complete_usage": all(r.calls and not r.incomplete_tokens for r in runs),
         "no_calls": sum(not r.calls for r in runs),
         "missing_usage": sum(r.missing_usage for r in runs),
         "missing_price": sum(r.missing_price for r in runs),
@@ -145,11 +150,19 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
                 run.tokens += outputs
             run.calls += s["model_call"]
             priced = s["cost"] is not None
+            incomplete = False
+            if s["model_call"]:
+                run.priced_calls += int(priced)
+                embedding = (
+                    s["operation"] in ("embedding", "embeddings") or "embed" in model.lower()
+                )
+                if not _valid(inputs) or (not embedding and not _valid(outputs)):
+                    incomplete = run.incomplete_tokens = True
             if priced:
                 run.measured = True
                 run.cost += s["cost"]
             elif s["unknown"]:
-                if s["model_call"] and not (_valid(inputs) or _valid(outputs)):
+                if incomplete:
                     run.missing_usage += 1
                 else:
                     run.missing_price += 1
@@ -180,7 +193,10 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
     trends = [_trend(name, pipelines[name]) for name in ordered]
     top_failure = failures.most_common(1)
     top_cost = spend.most_common(1)
-    rates = PricingEngine().generation_rates() if include_rates else []
+    try:
+        rates = PricingEngine().generation_rates() if include_rates else []
+    except (ValueError, OSError, TypeError, KeyError, AttributeError):
+        rates = []
     measured = ranked(sources)
     suggestions = signals.results(pipelines, measured, rates) if signals else []
     if signals:
@@ -217,5 +233,13 @@ def analyze(store: SqliteStore, *, include_rates: bool = True, **filters) -> dic
         "sources": measured,
         "skipped": sum(skipped.values()),
         "rates": rates,
-        "recommendations": suggestions,
+        "recommendations": sorted(
+            suggestions,
+            key=lambda s: (
+                s["kind"] != "switch",
+                -(s.get("saved") or s.get("cost") or s.get("latest") or 0),
+            ),
+        ),
+        # Each switch covers one disjoint set of calls. Diagnostic findings can overlap.
+        "potential_savings": sum(s["saved"] for s in suggestions if s["kind"] == "switch"),
     }

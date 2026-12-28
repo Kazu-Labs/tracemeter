@@ -20,18 +20,23 @@ def check(wheel, tag=None):
     if tag and tag != f"v{version}":
         raise SystemExit(f"Release tag {tag} does not match v{version}")
     with zipfile.ZipFile(wheel) as archive:
+        for name in ("package.json", "index.d.ts", "index.js", "README.md"):
+            assert (
+                archive.read(f"tracemeter/node_sdk/{name}") == (ROOT / "sdk/js" / name).read_bytes()
+            )
         metadata = BytesParser().parsebytes(
             archive.read(f"tracemeter-{version}.dist-info/METADATA")
         )
     readme = metadata.get_payload(decode=True).decode()
     requirement = f"tracemeter=={version}"
     if (
-        f'uvx --from "{requirement}" tracemeter' not in readme
+        readme.strip() != (ROOT / "README.md").read_text(encoding="utf-8").strip()
+        or f"uvx tracemeter@{version}" not in readme
         or f'python -m pip install "{requirement}"' not in readme
         or "archive/refs/heads/main.zip" in readme
         or "preview-only" in readme
     ):
-        raise SystemExit("The package quickstart must install the version being released")
+        raise SystemExit("The packaged README must match README.md and pin the release version")
 
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -53,9 +58,12 @@ def check(wheel, tag=None):
         if "71 sample runs" not in run("tracemeter", "demo", "--summary"):
             raise SystemExit("Offline demo unavailable")
         run("pip", "check")
-        checks = json.loads(run("tracemeter", "doctor", "--json"))
+        checks = json.loads(run("tracemeter", "doctor", "--test", "--json"))
         if not any(c["name"] == "Dashboard" and c["status"] == "ok" for c in checks):
             raise SystemExit("Dashboard unavailable")
+        sample = json.loads(run("tracemeter", "evaluate", "--example", "--json"))
+        assert sample["recommended"] == "sample-large"
+        assert any(c["name"] == "Capture" and c["status"] == "ok" for c in checks)
         process = subprocess.Popen(
             [python, "-m", "tracemeter", "start", "--no-open", "--port", "0"],
             cwd=folder,

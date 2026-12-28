@@ -449,3 +449,35 @@ def test_priced_example_is_isolated(client):
     assert c.get("/api/stats").json() == before
     assert c.get("/api/traces/sample").status_code == 404
     assert c.get("/api/watch?trace_id=sample").json()["spans"] == []
+
+
+def test_pricing_filter_preserves_whole_runs_and_exports(client):
+    c, paid_id = client
+    tracer = Tracer(store=c.app.state.store)
+    with tracer.span("mixed") as mixed:
+        with tracer.span("paid", **{"tracemeter.cost.usd": 0.25}):
+            pass
+        with tracer.span("missing", **{"gen_ai.request.model": "test-local"}):
+            pass
+    with tracer.span("free", **{"tracemeter.cost.usd": 0}) as free:
+        pass
+    with tracer.span("timed") as timed:
+        pass
+
+    for pricing, expected in [
+        ("priced", {paid_id, free.trace_id}),
+        ("unmeasured", {timed.trace_id}),
+        ("unpriced", {mixed.trace_id}),
+    ]:
+        params = {"pricing": pricing}
+        traces = c.get("/api/traces", params=params).json()
+        assert {r["trace_id"] for r in traces} == expected
+        assert c.get("/api/stats", params=params).json()["trace_count"] == len(expected)
+        assert c.get("/api/insights", params=params).json()["totals"]["runs"] == len(expected)
+        assert {s["trace_id"] for s in c.get("/api/export", params=params).json()} == expected
+    assert len(c.get("/api/export?pricing=unpriced&model=test-local").json()) == 3
+    assert c.get("/api/stats?pricing=unpriced").json()["total_cost_usd"] == 0.25
+    assert c.get("/api/traces?pricing=unpriced&min_cost=0").json() == []
+    assert c.get("/api/traces?pricing=unpriced&status=error").json() == []
+    assert c.get("/api/traces?pricing=anything").status_code == 422
+    assert c.get("/api/setup/tracemeter-node.tgz").status_code == 404

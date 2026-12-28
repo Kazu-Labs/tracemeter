@@ -22,6 +22,23 @@ Follow the [pip quickstart](../README.md#tracemeter) in the same environment as 
 
 [Try the offline example](../README.md#trace-an-existing-python-script) with a simulated OpenAI response.
 
+## Node.js and Vercel AI SDK
+
+The Python installation includes a matching Node.js SDK with TypeScript declarations. Launch `tracemeter`, choose **Trace my application → Node.js** and download the package into your app folder. Use `npm install ./tracemeter-node.tgz` in that folder. Copy the displayed endpoint, including the path after the port. The [Node.js guide](../sdk/js/README.md) covers manual calls, async functions and Vercel streaming.
+
+## Additional clients
+
+Use one adapter per request. The flags below work with `tracemeter run --open --provider PROVIDER app.py`. To instrument existing clients in code, use `import tracemeter as tm` and call the corresponding wrapper once before the first request.
+
+| Provider | Install alongside TraceMeter | Manual wrapper | Coverage |
+| --- | --- | --- | --- |
+| `gemini` | `google-genai` on Python 3.10+ | `tm.instrument_gemini(client)` | Sync and async `client.models` generation including streams. Thought tokens count toward output. |
+| `openrouter` | `openai>=1.66.0` | `tm.instrument_openrouter(client)` | Configure the OpenRouter endpoint yourself. The OpenAI wrapper detects `openrouter.ai`. Reported `usage.cost` takes precedence. |
+| `ollama` | `ollama>=0.4` | `tm.instrument_ollama(client)` | Sync and async chat and generate with streaming. Set `stream=True` by keyword. Local compute stays unpriced until configured. |
+| `bedrock` | `boto3>=1.34.116` | `tm.instrument_bedrock(runtime)` | Bedrock Runtime `converse`. Streaming and raw `invoke_model` are outside this adapter. |
+
+Consume streams to completion to record final usage. The adapters leave client credentials, destinations and provider settings to your application. See [pricing coverage](pricing.md) and the [Node.js and Vercel guide](../sdk/js/README.md).
+
 ## Anthropic
 
 Install `python -m pip install "tracemeter[anthropic]"` and set `ANTHROPIC_API_KEY` in your environment.

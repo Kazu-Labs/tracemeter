@@ -170,7 +170,16 @@
               step="any"
               placeholder="Any"
           /></label>
-          <small>Cost filters include fully priced traces only.</small>
+          <label
+            >Pricing
+            <select id="pricing">
+              <option value="">All runs</option>
+              <option value="priced">Fully priced</option>
+              <option value="unpriced">Has unpriced steps</option>
+              <option value="unmeasured">No cost data</option>
+            </select>
+          </label>
+          <small>Cost ranges include fully priced traces only.</small>
         </div>
       </div>
       <section class="card" id="watch" hidden></section>
@@ -186,13 +195,13 @@
           <button id="connect">Trace your app <i data-icon="right"></i></button>
         </section>
         <div id="insights" hidden>
-          <section id="findings" aria-label="Key findings"></section>
           <section
             id="advice"
             class="card"
             aria-label="Recommendations"
             hidden
           ></section>
+          <section id="findings" aria-label="Key findings"></section>
           <small id="coverage" hidden></small>
           <section class="card" id="tasks" aria-label="Cost per task"></section>
           <div class="analysis-grid">

@@ -192,6 +192,37 @@ def _cmd_prices(args: argparse.Namespace) -> int:
     marker = root / "enabled"
     path = root / "prices.json"
     try:
+        if args.action == "history":
+            from tracemeter.pricing.engine import _load_prices, _prices_path
+
+            for label, table in [
+                ("local", _load_prices(_prices_path())),
+                ("feed", updates.cached(path)),
+            ]:
+                if table:
+                    print(
+                        label,
+                        table.get("as_of", "undated"),
+                        sum(map(len, table["models"].values())),
+                        "models",
+                    )
+                    for provider, models in table["models"].items():
+                        for model, rate in models.items():
+                            for row in ([rate] if "effective_from" in rate else []) + rate.get(
+                                "history", []
+                            ):
+                                print(
+                                    provider,
+                                    model,
+                                    row["effective_from"],
+                                    row["input"],
+                                    row["output"],
+                                )
+            for file in sorted((root / "history").glob("*.json")):
+                table = updates.cached(file)
+                if table:
+                    print("archived", table["as_of"], file)
+            return 0
         if args.action == "disable":
             marker.unlink(missing_ok=True)
         elif args.action in ("enable", "refresh"):
@@ -199,7 +230,7 @@ def _cmd_prices(args: argparse.Namespace) -> int:
             if args.action == "enable":
                 marker.touch()
         enabled = marker.is_file()
-    except updates.UPDATE_ERRORS as exc:
+    except updates.UPDATE_ERRORS + (TypeError, KeyError, AttributeError) as exc:
         print(f"Could not update prices: {exc}", file=sys.stderr)
         return 1
 
@@ -281,12 +312,16 @@ def build_parser() -> argparse.ArgumentParser:
             "enable   Download standard rates and check daily during use.\n"
             "status   Show the current setting and last download (default).\n"
             "refresh  Download rates now without changing the setting.\n"
+            "history  List local prices, effective dates and archived snapshots.\n"
             "disable  Stop automatic checks and use bundled rates.\n\n"
             "TRACEMETER_PRICING_PATH overrides bundled and downloaded prices."
         ),
     )
     prices.add_argument(
-        "action", choices=["enable", "disable", "status", "refresh"], default="status", nargs="?"
+        "action",
+        choices=["enable", "disable", "status", "refresh", "history"],
+        default="status",
+        nargs="?",
     )
     prices.set_defaults(func=_cmd_prices)
 
@@ -294,10 +329,16 @@ def build_parser() -> argparse.ArgumentParser:
     from tracemeter.reporting import add_commands
 
     from tracemeter.doctor import diagnose
+    from tracemeter.evaluation import add_evaluation
+
+    add_evaluation(subparsers)
 
     doctor = subparsers.add_parser("doctor", help="Check local setup without making API calls")
     add_database(doctor)
     doctor.add_argument("--json", action="store_true", help="Print machine-readable checks")
+    doctor.add_argument(
+        "--test", action="store_true", help="Run an offline capture and pricing test in memory"
+    )
     doctor.set_defaults(func=diagnose)
     add_command(subparsers)
     add_commands(subparsers)

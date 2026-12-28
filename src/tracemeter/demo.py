@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Optional
 
 from tracemeter import semconv
-from tracemeter.pricing.engine import compute_cost
+from tracemeter.pricing.engine import record_price
 from tracemeter.storage.sqlite_store import SqliteStore
 from tracemeter.tracer import Span
 
@@ -96,6 +96,11 @@ def priced_example() -> dict:
             semconv.GEN_AI_USAGE_INPUT_TOKENS: 1000,
             semconv.GEN_AI_USAGE_OUTPUT_TOKENS: 200,
             semconv.TRACEMETER_COST_USD: 0.0045,
+            "tracemeter.price.source": "example",
+            "tracemeter.price.input.tokens": 1000,
+            "tracemeter.price.input.per_million": 2.5,
+            "tracemeter.price.output.tokens": 200,
+            "tracemeter.price.output.per_million": 10,
         },
     )
     with closing(SqliteStore(Path(":memory:"))) as sample:
@@ -120,11 +125,7 @@ def _llm_attrs(
         semconv.GEN_AI_USAGE_INPUT_TOKENS: input_tokens,
         semconv.GEN_AI_USAGE_OUTPUT_TOKENS: output_tokens,
     }
-    cost = compute_cost(model, input_tokens=input_tokens, output_tokens=output_tokens, system=system)
-    if cost is None:
-        attrs[semconv.TRACEMETER_COST_UNKNOWN] = True
-    else:
-        attrs[semconv.TRACEMETER_COST_USD] = cost
+    record_price(attrs, system, model, input_tokens, output_tokens)
     if ttft_ms is not None:
         attrs[semconv.TRACEMETER_TTFT_MS] = ttft_ms
     return attrs

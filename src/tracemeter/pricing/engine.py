@@ -17,9 +17,12 @@ import json
 import math
 import os
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
+
+from tracemeter.pricing.billing import bill, selected_rate
 
 _DEFAULT_PRICES_PATH = Path(__file__).parent / "prices.json"
 
@@ -42,8 +45,10 @@ def _prices_path() -> str:
 
 
 def _find_model_rate(system: Optional[str], model: str, table: dict) -> Optional[dict]:
-    systems = [table["models"][system]] if system in table.get("models", {}) else list(
-        table.get("models", {}).values()
+    systems = (
+        [table["models"][system]]
+        if system in table.get("models", {})
+        else list(table.get("models", {}).values())
     )
     for models in systems:
         if model in models:
@@ -57,7 +62,7 @@ def _find_model_rate(system: Optional[str], model: str, table: dict) -> Optional
     for models in systems:
         for key, rate in models.items():
             if model.startswith(key) and len(key) > best_len:
-                suffix = model[len(key):]
+                suffix = model[len(key) :]
                 if suffix and not _DATED_SUFFIX_RE.match(suffix):
                     continue
                 best = rate
@@ -84,11 +89,16 @@ class PricingEngine:
         for table in tables:
             for provider, models in table.get("models", {}).items():
                 for model, rate in models.items():
-                    if "embed" in model.lower() or not all(
-                        type(rate.get(key)) in (float, int)
-                        and math.isfinite(rate[key])
-                        and rate[key] >= 0
-                        for key in ("input", "output")
+                    rate = selected_rate(rate)
+                    if (
+                        not rate
+                        or "embed" in model.lower()
+                        or not all(
+                            type(rate.get(key)) in (float, int)
+                            and math.isfinite(rate[key])
+                            and rate[key] >= 0
+                            for key in ("input", "output")
+                        )
                     ):
                         continue
                     rates[provider, model] = {
@@ -99,6 +109,80 @@ class PricingEngine:
                     }
         return [rates[key] for key in sorted(rates)]
 
+    def quote(
+        self,
+        model,
+        input_tokens=0,
+        output_tokens=0,
+        reasoning_tokens=0,
+        system=None,
+        *,
+        cached_tokens=0,
+        cache_write_tokens=0,
+        cache_write_1h_tokens=0,
+        batch=False,
+        as_of=None,
+        include_breakdown=False,
+    ):
+        """Return an auditable estimate. Cache counts are subsets of input_tokens."""
+        if not isinstance(model, str) or not model:
+            return None
+        if (
+            type(output_tokens) is not int
+            or type(reasoning_tokens) is not int
+            or min(output_tokens, reasoning_tokens) < 0
+        ):
+            return None
+        tables = []
+        if as_of is not None:
+            as_of = date.fromisoformat(as_of).isoformat()
+        if self._use_updates:
+            from tracemeter.pricing.updates import active_prices, historical_prices
+
+            if as_of:
+                tables.extend(("feed", t) for t in historical_prices(as_of))
+            else:
+                tables.append(("feed", active_prices()))
+        tables.append(("bundled" if self._use_updates else "custom", _load_prices(self._path)))
+        for source, table in tables:
+            if system in (
+                "openai",
+                "anthropic",
+                "ollama",
+                "openrouter",
+                "gemini",
+                "bedrock",
+            ) and system not in table.get("models", {}):
+                continue
+            if as_of and table.get("as_of", "") > as_of and source != "custom":
+                continue
+            raw = _find_model_rate(system, model, table)
+            if not raw:
+                continue
+            rate = selected_rate(raw, as_of)
+            if not rate:
+                return None
+            breakdown = {} if include_breakdown else None
+            amount = bill(
+                rate,
+                input_tokens,
+                output_tokens + reasoning_tokens,
+                cached=cached_tokens,
+                write=cache_write_tokens,
+                write_1h=cache_write_1h_tokens,
+                batch=batch,
+                breakdown=breakdown,
+            )
+            if amount is None:
+                return None
+            return {
+                "usd": amount,
+                **({"breakdown": breakdown} if include_breakdown else {}),
+                "source": source,
+                "as_of": rate.get("effective_from", table.get("as_of", "unspecified")),
+            }
+        return None
+
     def compute_cost(
         self,
         model: Optional[str],
@@ -106,30 +190,10 @@ class PricingEngine:
         output_tokens: int = 0,
         reasoning_tokens: int = 0,
         system: Optional[str] = None,
+        **options,
     ) -> Optional[float]:
-        if not model:
-            return None
-        rate = None
-        if self._use_updates:
-            from tracemeter.pricing.updates import active_prices
-
-            current = active_prices()
-            if current:
-                rate = _find_model_rate(system, model, current)
-        if rate is None:
-            rate = _find_model_rate(system, model, _load_prices(self._path))
-        if rate is None:
-            return None
-        input_cost = (input_tokens / 1_000_000) * rate.get("input", 0.0)
-        # Reasoning tokens are billed at the output rate (matches how
-        # providers meter them today; revisit if that changes upstream).
-        output_cost = ((output_tokens + reasoning_tokens) / 1_000_000) * rate.get(
-            "output", 0.0
-        )
-        return round(input_cost + output_cost, 8)
-
-
-_default_engine: Optional[PricingEngine] = None
+        quote = self.quote(model, input_tokens, output_tokens, reasoning_tokens, system, **options)
+        return quote["usd"] if quote else None
 
 
 def compute_cost(
@@ -138,14 +202,36 @@ def compute_cost(
     output_tokens: int = 0,
     reasoning_tokens: int = 0,
     system: Optional[str] = None,
+    **options,
 ) -> Optional[float]:
-    global _default_engine
-    if _default_engine is None:
-        _default_engine = PricingEngine()
-    return _default_engine.compute_cost(
-        model,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        reasoning_tokens=reasoning_tokens,
-        system=system,
+    return PricingEngine().compute_cost(
+        model, input_tokens, output_tokens, reasoning_tokens, system, **options
     )
+
+
+def record_price(attrs, system, model, inputs, outputs, reasoning=0):
+    """Keep the source and effective date with each estimate, even after a refresh."""
+    try:
+        quote = PricingEngine().quote(
+            model,
+            inputs,
+            outputs,
+            reasoning,
+            system,
+            cached_tokens=attrs.get("gen_ai.usage.cache_read.input_tokens", 0),
+            cache_write_tokens=attrs.get("gen_ai.usage.cache_creation.input_tokens", 0),
+            cache_write_1h_tokens=attrs.get("tracemeter.usage.cache_write_1h", 0),
+            batch=attrs.get("tracemeter.batch", False),
+            include_breakdown=True,
+        )
+    except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError):
+        quote = None
+    if quote:
+        attrs["tracemeter.cost.usd"] = quote["usd"]
+        for kind, line in quote["breakdown"].items():
+            attrs[f"tracemeter.price.{kind}.tokens"] = line["tokens"]
+            attrs[f"tracemeter.price.{kind}.per_million"] = line["per_million"]
+        attrs["tracemeter.price.source"] = quote["source"]
+        attrs["tracemeter.price.as_of"] = quote["as_of"]
+    else:
+        attrs["tracemeter.cost.unknown"] = True

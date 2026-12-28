@@ -25,8 +25,10 @@ def _extract_usage(response: Any) -> Optional[tuple[int, int, int]]:
     usage = getattr(response, "usage", None)
     if usage is None:
         return None
-    input_tokens = getattr(usage, "input_tokens", 0) or 0
-    output_tokens = getattr(usage, "output_tokens", 0) or 0
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    if input_tokens is None or output_tokens is None:
+        return None
     return (input_tokens, output_tokens, 0)
 
 

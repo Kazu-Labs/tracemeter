@@ -45,9 +45,16 @@ function filters() {
   } else if (period) params.start_after = Date.now() / 1000 - period * 86400;
   if (view === "traces") {
     if (onlySaved) params.ids = JSON.stringify([...saved]);
-    const fields = $$("#advanced input");
+    const fields = $$("#advanced input, #advanced select");
     const active = fields.filter((el) => el.value).length;
     $("#more").textContent = active ? "Filters (" + active + ")" : "Filters";
+    if (
+      ["unpriced", "unmeasured"].includes(value("pricing")) &&
+      (value("min_cost") || value("max_cost"))
+    )
+      throw new RangeError(
+        "Clear the cost range to find runs with missing prices.",
+      );
     if (fields.some((el) => !el.validity.valid))
       throw new RangeError("Enter a valid nonnegative number.");
     for (const suffix of ["ms", "cost"]) {
@@ -148,6 +155,22 @@ function renderCosts(rows) {
 function selectModel(model) {
   $("#model").replaceChildren(new Option(model, model));
   location.hash = "traces";
+}
+function reviewPricing(pricing) {
+  $("#pricing").value = pricing;
+  $("#advanced").hidden = false;
+  $("#more").setAttribute("aria-expanded", "true");
+  const focus = () => {
+    window.scrollTo(0, 0);
+    $("#pricing").focus({ preventScroll: true });
+  };
+  if (view !== "traces") {
+    window.addEventListener("hashchange", focus, { once: true });
+    location.hash = "traces";
+  } else {
+    change();
+    focus();
+  }
 }
 function showMessage(title, description, action, callback) {
   $("#content").hidden = true;
@@ -261,12 +284,16 @@ async function refresh(automatic = false) {
     $("#insights").hidden = !insights;
     $("#breakdown").hidden = view !== "costs";
     if (insights)
-      renderInsights(stats, (name, failed) => {
-        $("#name").value = name;
-        $("#status").value = failed ? "error" : "";
-        location.hash = "traces";
-      });
-    else summary(stats);
+      renderInsights(
+        stats,
+        (name, failed) => {
+          $("#name").value = name;
+          $("#status").value = failed ? "error" : "";
+          location.hash = "traces";
+        },
+        reviewPricing,
+      );
+    else summary(stats, reviewPricing);
     if (overview) charts(models, selectModel);
     if (view === "costs") renderCosts(rows);
     else if (!insights) renderRuns(rows, stats.trace_count);
@@ -332,7 +359,7 @@ function navigate() {
   $("#filters").hidden = view !== "traces" || !!focused;
   if (view !== "traces" || focused) {
     setSaved(false);
-    $$("#advanced input").forEach((el) => (el.value = ""));
+    $$("#advanced input,#advanced select").forEach((el) => (el.value = ""));
     $("#name").value = $("#status").value = $("#model").value = "";
     modelOptions = null;
     selected.clear();
