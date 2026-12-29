@@ -20,7 +20,7 @@ Open `sample.html` in a browser. The report works offline. Run the check again w
 Add these steps after checkout, Python setup and installation of your project dependencies. Replace `evaluate.py` with your OpenAI or Anthropic evaluation script. If your workload already records traces, you can run its usual command. The example keeps the report available when a limit fails.
 
 ```yaml
-- run: python -m pip install "tracemeter==0.11.0"
+- run: python -m pip install "tracemeter==0.11.1"
 - name: Run evaluation
   run: tracemeter run --name evaluation evaluate.py
   env:
@@ -42,7 +42,7 @@ Generate two separate SQLite files from equivalent inputs on a Linux runner with
 
 ```yaml
 - name: Compare model runs
-  uses: Kazu-Labs/tracemeter@v0.11.0
+  uses: Kazu-Labs/tracemeter@v0.11.1
   with:
     baseline: previous.db
     current: current.db
@@ -52,7 +52,7 @@ Generate two separate SQLite files from equivalent inputs on a Linux runner with
     max-error-increase-pp: '1'
 ```
 
-For a fully pinned workflow, replace `v0.11.0` with its reviewed commit SHA. Each limit is optional. Missing cost data prevents a cost comparison and fails an enabled cost limit. For a local preview, run `tracemeter compare --baseline previous.db --db current.db --markdown --monthly-runs 100000`.
+For a fully pinned workflow, replace `v0.11.1` with its reviewed commit SHA. Each limit is optional. Missing cost data prevents a cost comparison and fails an enabled cost limit. For a local preview, run `tracemeter compare --baseline previous.db --db current.db --markdown --monthly-runs 100000`.
 
 By default only the job summary receives the aggregate table. It omits names, models, error text, attributes and IDs. For a trusted same-repository pull request, set `comment: 'true'` and `token: ${{ github.token }}` under `with`, grant `pull-requests: write` alongside `contents: read` and provide the GitHub CLI. The Action creates or updates its marked GitHub Actions bot comment. Fork PRs skip comments. Do not grant write tokens to untrusted code. Keep databases private and review spend figures before posting them.
 

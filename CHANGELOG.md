@@ -2,6 +2,11 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## [0.11.1] - 2026-12-29
+
+- Keep dollar amounts readable in the PyPI walkthrough.
+- Add a direct link to the animated demo, label the MP4 download and refresh the demo’s install command.
+
 ## [0.11.0] - 2026-12-28
 
 - Filter whole traces by pricing coverage and review incomplete calls directly from Overview or Insights.

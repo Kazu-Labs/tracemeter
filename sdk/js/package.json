@@ -1,6 +1,6 @@
 {
   "name": "@kazu-labs/tracemeter",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Local TraceMeter instrumentation for Node.js and Vercel AI SDK",
   "type": "module",
   "private": true,
