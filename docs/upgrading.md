@@ -1,7 +1,7 @@
 # Upgrading to 0.11
 
 1. Stop writers and the dashboard. Locate each database with `tracemeter where`, adding `--project NAME` or `--db PATH` as needed. Keep a SQLite backup before upgrading. Raw exports can contain sensitive details.
-2. In the Python environment used by the application, run `python -m pip install --upgrade "tracemeter==0.11.0"`. Check `python -m tracemeter --version` and `python -m tracemeter doctor --test`.
+2. In the Python environment used by the application, run `python -m pip install --upgrade "tracemeter==0.11.1"`. Check `python -m tracemeter --version` and `python -m tracemeter doctor --test`.
 3. Open the same database and confirm a previous trace and saved baseline. No conversion is needed from 0.10. Existing prices stay unchanged. If using automatic prices, refresh once to fetch supported cache and batch fields.
 4. Record one known workload. Confirm the expected number of model calls, usage and estimates. Partial usage can now leave a call unpriced. Recreate both sides of a comparison with equivalent instrumentation. Use `tracemeter check --require-model-calls` to detect missing capture.
 

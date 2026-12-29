@@ -8,19 +8,19 @@
 **Try 71 sample runs without an account or API key.** Launch TraceMeter from any directory with [uv](https://docs.astral.sh/uv/), then choose **Explore sample data**.
 
 ```sh
-uvx tracemeter@0.11.0
+uvx tracemeter@0.11.1
 ```
 
 **Using pip?** In your app’s Python 3.9+ virtual environment, run
 
 ```sh
-python -m pip install "tracemeter==0.11.0"
+python -m pip install "tracemeter==0.11.1"
 python -m tracemeter
 ```
 
-![TraceMeter shows the cost of one reply, estimates savings for 100,000 monthly calls and compares sample models against quality and latency limits.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif?v=0.11.0)
+![TraceMeter shows the cost of one reply, estimates savings for 100,000 monthly calls and compares sample models against quality and latency limits.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif?v=0.11.1)
 
-[Watch the 30-second demo (MP4)](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.mp4?v=0.11.0) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png?v=0.11.0) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png?v=0.11.0)
+[Open the 30-second demo (GIF)](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.gif?v=0.11.1) · [Download MP4](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/insights.mp4?v=0.11.1) · [Light mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-light.png?v=0.11.1) · [Dark mode](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/dashboard-dark.png?v=0.11.1)
 
 [Follow the demo](#try-the-dashboard) · [Compare quality](#compare-quality-and-cost) · [Trace a script](#trace-an-existing-python-script) · [Python SDK](#record-your-first-run) · [Node.js](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) · [CI and reports](#check-costs-in-ci-and-share-results) · [Pricing](#automatic-pricing-updates) · [Troubleshooting](#troubleshooting)
 
@@ -28,8 +28,8 @@ python -m tracemeter
 
 Choose **Explore sample data** to open two weeks of synthetic runs in memory. The demo makes no model calls and leaves your database unchanged. For a terminal summary, run `python -m tracemeter demo --summary`.
 
-1. **Explain one charge.** Open **Getting started → Try a priced example**. Expand `write_reply` to see how $0.0025 for input and $0.002 for output add up to $0.0045.
-2. **Estimate a model switch.** Close the example and choose **Compare models → See estimate**. Enter `100000` in **Monthly calls**. At the same token counts, switching from `gpt-4o` to `gpt-4o-mini` would reduce the sample’s estimated monthly cost from **$739.36 to $44.36**. Actual usage, quality and speed can change.
+1. **Explain one charge.** Open **Getting started → Try a priced example**. Expand `write_reply` to see how `$0.0025` for input and `$0.002` for output add up to `$0.0045`.
+2. **Estimate a model switch.** Close the example and choose **Compare models → See estimate**. Enter `100000` in **Monthly calls**. At the same token counts, switching from `gpt-4o` to `gpt-4o-mini` would reduce the sample’s estimated monthly cost from `$739.36` to `$44.36`. Actual usage, quality and speed can change.
 3. **Check the tradeoff.** In **Insights → Compare quality**, try a separate set of four sample cases. Set the maximum median latency to `300` ms. Neither model meets both limits at a 90% pass rate. At 75%, `sample-small` qualifies. [Evaluate your own answers](#compare-quality-and-cost) before switching.
 
 **Ready to trace your app?** Choose **Trace my application** on the home screen. Select **Python** for a command tailored to your script or **Node.js** to download the SDK and copy the connection snippet. **Test capture offline** checks the dashboard without adding sample runs to your project. Leave the dialog open to confirm new calls in Local DB.
@@ -105,7 +105,7 @@ tracemeter check --db run.db --require-model-calls --max-cost 0.01
 tracemeter report --db run.db
 ```
 
-![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif?v=0.11.0)
+![A Python script runs unchanged. TraceMeter checks its sample cost against a one-cent limit and writes an offline report.](https://raw.githubusercontent.com/Kazu-Labs/tracemeter/main/docs/run.gif?v=0.11.1)
 
 ## Track separate projects
 
