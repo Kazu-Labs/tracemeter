@@ -44,7 +44,7 @@ async function projects() {
       `<a href="/space/${encodeURIComponent(key)}/" ${selected ? 'aria-current="true"' : ""}><span>${esc(name)}</span>${selected ? "<small>Current</small>" : icon("right")}</a>`;
     body.innerHTML = `${
       workspace === "true"
-        ? `<div class="project-links">
+        ? `<div class="project-links"><a href="/portfolio"><span>All products</span>${icon("grid")}</a>
       ${link("Local DB", "local", !demo && !project)}
       ${names.map((name) => link(name, "p-" + name, project === name)).join("")}
       ${link("Sample data", "sample", demo)}

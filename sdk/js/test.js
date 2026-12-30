@@ -93,3 +93,37 @@ test("Cancelled streams record one failed step without the cancellation reason",
   );
   assert.ok(!JSON.stringify(spans).includes("sensitive"));
 });
+
+test("Team ingestion only attaches the key to the configured product", async (t) => {
+  const ingestKey = "a".repeat(43);
+  const path = "/collect/support/v1/traces";
+  for (const endpoint of [
+    "http://example.test" + path,
+    "https://example.test/v1/traces",
+    "https://user@example.test" + path,
+    "https://example.test" + path + "?test",
+  ])
+    assert.throws(() => createTraceMeter({ endpoint, ingestKey }));
+  assert.throws(() =>
+    createTraceMeter({
+      endpoint: "https://example.test" + path,
+      ingestKey: "bad",
+    }),
+  );
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push([req.url, req.headers.authorization]);
+    req.resume();
+    res.writeHead(307, { Location: "/unintended" });
+    res.end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const tm = createTraceMeter({
+    endpoint: "http://127.0.0.1:" + server.address().port + path,
+    ingestKey,
+  });
+  await tm.trace("task", async () => 42);
+  assert.deepEqual(requests, [[path, "Bearer " + ingestKey]]);
+});

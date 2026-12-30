@@ -21,6 +21,7 @@ import { checkBudget } from "./budget.js";
 import { bookmark, saved } from "./bookmarks.js";
 import { liveUpdates, watch } from "./live.js";
 
+let openQuality = false;
 let focused,
   revision,
   onlySaved = false;
@@ -294,6 +295,10 @@ async function refresh(automatic = false) {
         reviewPricing,
       );
     else summary(stats, reviewPricing);
+    if (openQuality && insights && $("#quality")) {
+      openQuality = false;
+      $("#quality").click();
+    }
     if (overview) charts(models, selectModel);
     if (view === "costs") renderCosts(rows);
     else if (!insights) renderRuns(rows, stats.trace_count);
@@ -343,7 +348,23 @@ function reset() {
 function navigate() {
   const [hash, query] = location.hash.split("?");
   const link = $$("nav a").find((a) => a.hash === hash) || $("nav a");
-  focused = hash === "#traces" && new URLSearchParams(query).get("run");
+  const options = new URLSearchParams(query);
+  focused = hash === "#traces" && options.get("run");
+  const month = options.get("month");
+  if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    const stamp = new Date(month + "-01T00:00:00Z");
+    const localTime = (d) =>
+      new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    $("#period").value = "custom";
+    $("#after").value = localTime(stamp);
+    stamp.setUTCMonth(stamp.getUTCMonth() + 1);
+    $("#before").value = localTime(new Date(+stamp - 60000));
+  }
+  if (hash === "#traces" && options.has("model")) {
+    const model = options.get("model");
+    $("#model").replaceChildren(new Option(model, model));
+  }
+  openQuality = hash === "#insights" && options.get("quality") === "1";
   document.body.classList.toggle("focused", !!focused);
   $("#watch").hidden = true;
   $("#watch").replaceChildren();
@@ -435,6 +456,14 @@ $$("#period,#group,#filters select,#custom input").forEach(
 liveUpdates(() => refresh(true));
 window.onhashchange = navigate;
 restore();
+if (document.body.dataset.team === "true") {
+  $("#spaces").hidden = false;
+  $("#spaces").title = "All products";
+  $("#spaces").setAttribute("aria-label", "All products");
+  $("#spaces").onclick = () => location.assign("/portfolio");
+  $("#budget").hidden = true;
+  $(".brand").href = "/portfolio";
+}
 const onboarding =
   location.hash === "#connect" && document.body.dataset.budgetScope === "demo";
 if (onboarding) history.replaceState(null, "", "#overview");

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Products · TraceMeter</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/dashboard.css" />
+    <link rel="stylesheet" href="/static/portfolio.css" />
+    <script src="/static/theme.js"></script>
+    <script type="module" src="/static/portfolio.js"></script>
+  </head>
+  <body class="portfolio">
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/"
+          ><img
+            src="/static/mark.svg"
+            width="31"
+            height="31"
+            alt=""
+          />TraceMeter</a
+        >
+        <div class="tools">
+          <button class="plain" id="settings" hidden>
+            <i data-icon="layers"></i> Workspace
+          </button>
+          <button class="plain" id="logout" hidden>Sign out</button>
+          <button class="plain" id="theme" aria-label="Change theme"></button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="login" hidden class="card">
+        <h1>Team sign in</h1>
+        <p>Enter your invitation or personal key to open the workspace.</p>
+        <form id="signin">
+          <label
+            >Access key<input
+              class="control"
+              name="key"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="128"
+          /></label>
+          <button class="primary">Continue</button>
+        </form>
+      </section>
+      <p id="error" role="alert" hidden></p>
+      <section id="workspace" hidden>
+        <div class="toolbar">
+          <div>
+            <small id="type"></small>
+            <h1 id="company"></h1>
+          </div>
+          <div class="filters">
+            <select id="env" class="control" aria-label="Environment">
+              <option value="all">All environments</option>
+              <option value="production">Production</option>
+              <option value="staging">Staging</option>
+              <option value="development">Development</option>
+            </select>
+            <input
+              type="month"
+              class="control"
+              id="month"
+              aria-label="Month in UTC"
+              min="1970-01"
+              max="9998-12"
+            />
+            <button id="reload" title="Refresh" aria-label="Refresh">
+              <i data-icon="refresh"></i>
+            </button>
+          </div>
+        </div>
+        <div id="tiles" class="card"></div>
+        <div id="alerts" role="status"></div>
+        <div class="section-row">
+          <nav aria-label="Workspace">
+            <a href="#products">Products</a><a href="#savings">Savings</a
+            ><a href="#billing">Billing</a><a href="#business">Unit costs</a>
+          </nav>
+          <div class="filters">
+            <button id="reports"><i data-icon="download"></i>Reports</button>
+            <button id="add" class="primary">+ Add product</button>
+          </div>
+        </div>
+        <div id="panel"></div>
+        <div class="foot">
+          <small id="updated"></small
+          ><small>USD · Calendar months in UTC</small>
+        </div>
+      </section>
+    </main>
+    <dialog aria-labelledby="title">
+      <div class="heading">
+        <h2 id="title"></h2>
+        <button id="close" class="plain" aria-label="Close">
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <div id="form"></div>
+      <p role="alert" id="problem" hidden></p>
+    </dialog>
+  </body>
+</html>

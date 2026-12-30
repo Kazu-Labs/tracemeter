@@ -48,6 +48,10 @@ function theme() {
 }
 theme();
 systemDark.onchange = theme;
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && document.body.dataset.team === "true")
+    location.reload();
+});
 
 // Only interpolate escaped text or formatted numbers into dashboard markup.
 export function esc(value) {
@@ -85,6 +89,8 @@ export async function get(path, params, signal) {
     "api/" + path + "?" + new URLSearchParams(params),
     { signal },
   );
+  if (response.status === 401 && document.body.dataset.team === "true")
+    location.replace("/portfolio");
   if (!response.ok)
     throw Error(
       response.status === 404

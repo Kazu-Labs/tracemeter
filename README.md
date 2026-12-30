@@ -121,6 +121,12 @@ tracemeter serve --project support --open
 
 Projects live in `~/.tracemeter/projects/`. Use lowercase letters, digits, hyphens and underscores. Start with a letter or digit. Choose either `--project` or `--db`. An explicit project takes precedence over `TRACEMETER_DB_PATH`. Run `tracemeter where --project support` for the full path.
 
+### Compare multiple products from the source checkout
+
+**Unreleased on PyPI.** Run `python -m pip install .` from the repository root, launch `tracemeter` and choose **Manage products**. Compare spend, failures and potential savings by environment, or start with a bill and enter conversation volume to see cost per chat.
+
+[Try the two-row billing example](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/products.md#get-a-first-result-without-instrumenting-an-app) · [See the workspace](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/products.png) · [Set up a private team server](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/products.md#run-a-private-team-workspace)
+
 ## Record your first run
 
 To time your own Python functions, save this as `first_run.py` in your project. A **trace** is one run. Each timed step is a **span**.
@@ -233,7 +239,7 @@ Estimates use reported token counts, including cache reads and writes, explicit 
 ## Working with local data
 
 - **Storage.** Run `tracemeter where` to find the default database, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both the application and dashboard environments to change it.
-- **Privacy.** The dashboard and ingestion API have no authentication. Keep the default loopback binding. Review span attributes and exception messages before sharing a database or export.
+- **Privacy.** The local dashboard and local ingestion API have no authentication. Keep the default loopback binding. Review span attributes and exception messages before sharing a database or export.
 - **Filters and exports.** Name and model filters match whole traces. Time ranges use the trace start. Charts group days in UTC. The trace list and custom date inputs use local time. Export includes matching spans across all pages.
 - **Reading Insights.** The dashboard groups traces by the name of their root step. Groups use the set of generation models in a run. Cost averages use fully priced runs. The **Task** selector controls the projection, simulator and comparison together. Choose **All tasks** to compare pipelines. The simulator uses priced generation calls with recorded token counts. Findings and suggestions cover the selected dates. The latency finding compares equal halves of at least three successful runs each and highlights changes of 10% or more. An odd middle run is skipped.
 - **Saved demos.** Run `tracemeter demo --no-serve --db sample.db` with a new filename. Reopen it with `tracemeter serve --db sample.db`.

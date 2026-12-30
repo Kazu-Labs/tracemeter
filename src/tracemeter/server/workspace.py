@@ -9,6 +9,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
+from tracemeter.portfolio.core import Portfolio
+from tracemeter.portfolio.reports import worker
+from tracemeter.portfolio.routes import router
 from tracemeter.demo import populate_demo_data
 from tracemeter.projects import project_files, project_path
 from tracemeter.server.app import create_app, _STATIC_DIR
@@ -22,6 +25,7 @@ def projects():
 def workspace(root=None):
     local_path = default_db_path().resolve()
     opened = {}
+    portfolio = Portfolio()
     if root is not None:
         key = "p-" + root.state.project if root.state.project else "local"
         opened[key] = root
@@ -29,7 +33,8 @@ def workspace(root=None):
     @asynccontextmanager
     async def lifespan(app):
         try:
-            yield
+            with worker(portfolio):
+                yield
         finally:
             for child in opened.values():
                 if child is root:
@@ -39,6 +44,8 @@ def workspace(root=None):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
+    app.include_router(router(portfolio))
+
     @app.get("/capture")
     def capture(since: float):
         # Never count a simulated call or create a new file during onboarding.
@@ -46,17 +53,9 @@ def workspace(root=None):
             return {}
         try:
             with closing(SqliteStore(local_path, read_only=True)) as store:
-                rows = store.list_traces(start_after=since, limit=1)
-                if not rows:
-                    return {}
-                run = rows[0]
-                detail = store.trace_detail(run["trace_id"])
-                calls = [m for m in detail["measurements"] if m["model_call"]]
-                return dict(
-                    id=run["trace_id"],
-                    calls=len(calls),
-                    priced=sum(m["known_cost"] is not None for m in calls),
-                )
+                result = store.capture_since(since)
+                result.pop("cost", None)
+                return result
         except sqlite3.Error:
             return JSONResponse({"error": "Database unavailable"}, 503)
 

@@ -203,6 +203,13 @@ export function connect() {
 }
 
 function guide() {
+  if (document.body.dataset.team === "true") {
+    open(
+      "Team workspace",
+      '<p>Open the workspace to connect your product, review shared budgets or import charges. This dashboard is read-only.</p><a class="primary" href="/portfolio">All products</a>',
+    );
+    return;
+  }
   open(
     "Getting started",
     `
@@ -241,6 +248,11 @@ export function firstRun() {
   const box = $("#start");
   box.hidden = false;
   if (box.childElementCount) return;
+  if (document.body.dataset.team === "true") {
+    box.innerHTML =
+      '<h2>Waiting for traces</h2><p>Choose the product in your workspace and select Connect app to start collecting calls.</p><a class="primary" href="/portfolio">All products</a>';
+    return;
+  }
   box.innerHTML = `<h2>Record your first trace</h2>
     ${
       !custom && !project && document.body.dataset.managed === "true"

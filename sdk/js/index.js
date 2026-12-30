@@ -45,17 +45,33 @@ function usageAttrs({ model, provider, usage, costUSD, batch }) {
 
 export function createTraceMeter({
   endpoint = "http://127.0.0.1:8765/v1/traces",
+  ingestKey,
   timeoutMs = 1500,
   onError = () => {},
 } = {}) {
   const url = new URL(endpoint);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    ingestKey !== undefined &&
+    (!/^[A-Za-z0-9_-]{32,128}$/.test(ingestKey) ||
+      typeof ingestKey !== "string")
+  )
+    throw new Error("Invalid product ingestion key");
+  if (
+    (!local && (!ingestKey || url.protocol !== "https:")) ||
+    (ingestKey &&
+      (!/^\/collect\/[a-z0-9][a-z0-9_-]{0,47}\/v1\/traces$/.test(
+        url.pathname,
+      ) ||
+        url.search ||
+        url.hash)) ||
     !["http:", "https:"].includes(url.protocol) ||
     url.username ||
     url.password
   )
-    throw new Error("TraceMeter requires a local endpoint");
+    throw new Error(
+      "TraceMeter requires a local endpoint or an HTTPS team collector with an ingestion key",
+    );
   const context = new AsyncLocalStorage();
   function begin(name) {
     const parent = context.getStore();
@@ -80,7 +96,10 @@ export function createTraceMeter({
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(timeoutMs),
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(ingestKey ? { Authorization: "Bearer " + ingestKey } : {}),
+          },
           body: JSON.stringify({
             resourceSpans: [
               {

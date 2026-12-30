@@ -15,7 +15,7 @@ Check `python -m tracemeter --version` first if using PyPI. The launcher require
 
 Choose **Explore sample data → Compare models** to reprice recorded tokens. Enter a monthly call count to project spend at the average usage per call. **Inspect failures** opens failed traces. **Trace your app** shows commands for your own script. For a terminal-only sample use `python -m tracemeter demo --summary`, which works with the base install.
 
-Use **Projects and data → Local DB** to inspect real traces. To start the dashboard directly, run `tracemeter serve` and open the printed URL. The server has no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
+Use **Projects and data → Local DB** to inspect real traces. To start the dashboard directly, run `tracemeter serve` and open the printed URL. The local launcher and `serve` have no authentication. Keep it on loopback. `tracemeter where` prints the default SQLite path, usually `~/.tracemeter/traces.db`. Set `TRACEMETER_DB_PATH` in both app and server to override it.
 
 ## Trace a Python script without edits
 
@@ -24,6 +24,8 @@ Use `tracemeter doctor --test` to check your TraceMeter version, Python, SDKs, d
 Use `tracemeter run app.py` or `tracemeter run -m my_module` in the application environment. This instruments OpenAI and Anthropic SDKs in the current Python process. For additional clients choose `--provider litellm`, `gemini`, `bedrock`, `ollama` or `openrouter`. Use the [Node.js SDK](https://github.com/Kazu-Labs/tracemeter/tree/main/sdk/js) with a local server for Vercel AI SDK workloads. Put `--db run.db` and `--name batch` before the script to select a database and group model calls under a timed root. Application calls may incur charges. The [offline example](https://github.com/Kazu-Labs/tracemeter/blob/main/examples/offline.py) uses a simulated response.
 
 ## Projects and comparisons
+
+In a source checkout, choose **Manage products** to compare named projects by UTC month and environment. The unnamed database and sample data are excluded. Import daily bills or token usage files and enter monthly volumes for unit costs. The workspace keeps bills, usage estimates and trace costs separate. The optional `tracemeter team` server uses isolated storage, invitations and product-scoped ingestion keys. Local projects stay private unless explicitly shared. These features are unreleased. See the [workspace guide](https://github.com/Kazu-Labs/tracemeter/blob/main/docs/products.md).
 
 Run `tracemeter run --project support --summary app.py` to keep a named database and show a summary on stderr. Use `tracemeter projects` to list costs and `tracemeter serve --project support --open` to inspect a project and set its budget. Use `tracemeter compare --db current.db --baseline previous.db` for average cost, median and P95 latency, and error rate. Insights recommendations use local measurements.
 

@@ -149,7 +149,7 @@ def _ns_to_seconds(raw: Optional[str]) -> Optional[float]:
     return int(raw) / 1_000_000_000.0
 
 
-def parse_export_request_json(body: dict) -> list[Span]:
+def parse_export_request_json(body: dict, *, strict=False) -> list[Span]:
     """Parses an OTLP ExportTraceServiceRequest (JSON encoding) into
     TraceMeter Span objects."""
     spans: list[Span] = []
@@ -161,6 +161,8 @@ def parse_export_request_json(body: dict) -> list[Span]:
                     span_id = _normalize_id(raw_span.get("spanId"), 16)
                     parent_span_id = _normalize_id(raw_span.get("parentSpanId"), 16)
                     if not trace_id or not span_id:
+                        if strict:
+                            raise ValueError("Missing trace or span ID.")
                         continue
 
                     attributes = _attrs_list_to_dict(raw_span.get("attributes", []))
@@ -213,7 +215,7 @@ def _proto_any_value_to_python(value: Any) -> Any:
     return None
 
 
-def parse_export_request_protobuf(raw_body: bytes) -> list[Span]:
+def parse_export_request_protobuf(raw_body: bytes, *, strict=False) -> list[Span]:
     """Parses an OTLP ExportTraceServiceRequest (protobuf encoding) into
     TraceMeter Span objects. Requires `pip install 'tracemeter[otlp]'`."""
     try:
@@ -239,6 +241,8 @@ def parse_export_request_protobuf(raw_body: bytes) -> list[Span]:
                 trace_id = raw_span.trace_id.hex()
                 span_id = raw_span.span_id.hex()
                 if not trace_id or not span_id:
+                    if strict:
+                        raise MalformedOtlpPayload("Missing trace or span ID.")
                     continue
                 parent_span_id = raw_span.parent_span_id.hex() if raw_span.parent_span_id else None
 
