@@ -6,18 +6,14 @@
     <title>TraceMeter</title>
     <link rel="icon" href="/static/mark.svg" />
     <link rel="stylesheet" href="/static/dashboard.css" />
-    <script>
-      try {
-        document.documentElement.dataset.theme =
-          localStorage.getItem("theme") || "system";
-      } catch {}
-    </script>
+    <script src="/static/theme.js"></script>
     <script type="module" src="/static/dashboard.js"></script>
   </head>
   <body
     data-budget-scope="BUDGET_SCOPE"
     data-custom-db="CUSTOM_DB"
     data-project="PROJECT_NAME"
+    data-team="TEAM_MODE"
     data-version="APP_VERSION"
     data-instance="DASHBOARD_INSTANCE"
     data-workspace="WORKSPACE_MODE"

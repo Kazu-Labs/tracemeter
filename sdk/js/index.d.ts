@@ -26,6 +26,7 @@ type Middleware<V extends "v2" | "v3" | "v4"> = {
 };
 export declare function createTraceMeter(options?: {
   endpoint?: string;
+  ingestKey?: string;
   timeoutMs?: number;
   onError?: (error: unknown) => void;
 }): {

@@ -16,6 +16,18 @@ from tracemeter.projects import add_database, database, list_projects, project_n
 from tracemeter.storage.sqlite_store import default_db_path
 
 
+def _cmd_team(args):
+    from tracemeter.portfolio.team import run_team
+
+    return run_team(args)
+
+
+def _cmd_send(args):
+    from tracemeter.portfolio.collect import send
+
+    return send(args)
+
+
 def _cmd_start(args):
     import uvicorn
     from tracemeter.server.workspace import workspace
@@ -266,6 +278,25 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--port", type=int, help="Prefer 8765, then a free port")
     start.add_argument("--no-open", dest="open", action="store_false", help="Print the URL only")
     start.set_defaults(func=_cmd_start, host="127.0.0.1")
+
+    team = subparsers.add_parser(
+        "team", help="Run a private workspace with sign-in and OTLP collection"
+    )
+    team.add_argument(
+        "--directory", type=Path, required=True, help="Absolute path to private team storage"
+    )
+    team.add_argument("--port", type=int, default=8787)
+    team.add_argument("--origin", help="Public HTTPS origin behind your reverse proxy")
+    team.set_defaults(func=_cmd_team)
+    send = subparsers.add_parser(
+        "send", help="Send one named project's measurements to its team collector"
+    )
+    send.add_argument("--project", type=project_name, required=True)
+    send.add_argument("--endpoint", required=True)
+    run = send.add_mutually_exclusive_group(required=True)
+    run.add_argument("--last", action="store_true")
+    run.add_argument("--trace")
+    send.set_defaults(func=_cmd_send)
 
     serve = subparsers.add_parser("serve", help="Launch the local dashboard")
     serve.add_argument("--host", default="127.0.0.1")

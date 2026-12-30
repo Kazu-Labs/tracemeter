@@ -79,6 +79,7 @@ def create_app(
         html = html.replace("MANAGED_MODE", str(managed).lower())
         html = html.replace("INSTALL_SOURCE", source).replace("INSTALL_COMMAND", escape(install))
         html = html.replace("APP_VERSION", escape(__version__))
+        html = html.replace("TEAM_MODE", str(getattr(app.state, "team", False)).lower())
         html = html.replace("PROJECT_NAME", project or "")
         return html.replace("Local DB", "Demo data" if demo else project or "Local DB")
 

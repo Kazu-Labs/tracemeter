@@ -58,4 +58,20 @@ const result = await meter.trace("reply", () =>
 
 Match `version` to the model specification (`v2`, `v3` or `v4`). Set `provider` to the pricing key, such as `gemini` for Google. Consume or cancel streams so the step closes. Avoid duplicate instrumentation of a single request.
 
-Only loopback endpoints are accepted. Each finished step waits for a local write, with a default timeout of 1.5 seconds. Export errors go to the optional `onError` callback. The app still receives the original result or error. Use static step names because names, provider and model IDs are recorded. The SDK omits prompts, answers and error messages. Test with `npm test` in this directory.
+By default only loopback endpoints are accepted. Each finished step waits for a write, with a default timeout of 1.5 seconds. Export errors go to the optional `onError` callback. The app still receives the original result or error. Use static step names because names, provider and model IDs are recorded. The SDK omits prompts, answers and error messages. Test with `npm test` in this directory.
+
+## Optional team collector
+
+For server-side code, use the endpoint and ingestion key for one product from **Connect app** on your private team server. Set the key in the server environment. Keep it out of browser bundles.
+
+```js
+import { createTraceMeter } from "@kazu-labs/tracemeter";
+
+const meter = createTraceMeter({
+  endpoint: "https://traces.example.com/collect/support/v1/traces",
+  ingestKey: process.env.TRACEMETER_INGEST_KEY,
+  onError: console.warn,
+});
+```
+
+Replace the hostname and product key. Remote endpoints require HTTPS, the matching collection path and a key. Redirects are rejected. Step names, IDs, timing, status and usage metadata are sent to this server.

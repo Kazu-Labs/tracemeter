@@ -2,6 +2,12 @@
 
 Notable changes to TraceMeter. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project doesn't yet promise strict semantic versioning (pre-1.0).
 
+## Unreleased
+
+- Compare named projects by environment and UTC month. Connect an app from a guided setup and verify the first call.
+- Preview and reconcile daily bills and usage, enter monthly volumes and measure changes after a model evaluation.
+- Add an optional self-hosted team server with invitations, product ingestion keys, shared budgets, scheduled reports and opt-in retention. See the [workspace guide](docs/products.md).
+
 ## [0.11.1] - 2026-12-29
 
 - Keep dollar amounts readable in the PyPI walkthrough.

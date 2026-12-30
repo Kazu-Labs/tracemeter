@@ -98,27 +98,31 @@ class SqliteStore:
             return self._conn.execute("PRAGMA data_version").fetchone()[0], self._conn.total_changes
 
     def write_span(self, span: Any) -> None:
-        with self._lock:
-            self._conn.execute(
-                """
-                INSERT OR REPLACE INTO spans
-                    (span_id, trace_id, parent_span_id, name, start_time,
-                     end_time, status, error_message, attributes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+        self.write_spans([span])
+
+    def write_spans(self, spans) -> None:
+        """Commit an entire collector batch or roll it back together."""
+        with self._lock, self._conn:
+            self._conn.executemany(
+                """INSERT OR REPLACE INTO spans
+                (span_id, trace_id, parent_span_id, name, start_time,
+                 end_time, status, error_message, attributes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    span.span_id,
-                    span.trace_id,
-                    span.parent_span_id,
-                    span.name,
-                    span.start_time,
-                    span.end_time,
-                    span.status,
-                    span.error_message,
-                    json.dumps(span.attributes, default=str),
+                    (
+                        s.span_id,
+                        s.trace_id,
+                        s.parent_span_id,
+                        s.name,
+                        s.start_time,
+                        s.end_time,
+                        s.status,
+                        s.error_message,
+                        json.dumps(s.attributes, default=str),
+                    )
+                    for s in spans
                 ),
             )
-            self._conn.commit()
 
     def _row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
@@ -137,6 +141,50 @@ class SqliteStore:
                 (trace_id,),
             ).fetchall()
         return [self._row_to_dict(r) for r in rows]
+
+    def capture_since(self, since: float) -> dict[str, Any]:
+        """Prefer a new model call over unrelated timing-only runs.
+
+        Restrict by indexed span time before reading usage. Exclude traces already
+        in progress when setup began, even if a child arrived afterwards.
+        """
+        rows = self._read(
+            f"""SELECT trace_id AS id, SUM({_CALL}) AS calls,
+                   SUM({_CALL} AND {_COST} IS NOT NULL) AS priced,
+                   COALESCE(SUM({_COST}), 0) AS cost
+                FROM spans AS recent
+                WHERE start_time >= ? AND NOT EXISTS (
+                    SELECT 1 FROM spans AS old
+                    WHERE old.trace_id = recent.trace_id AND old.start_time < ?
+                )
+                GROUP BY trace_id
+                ORDER BY calls > 0 DESC, MIN(start_time) DESC, trace_id LIMIT 1""",
+            [since, since],
+        )
+        return dict(rows[0]) if rows else {}
+
+    def product_history(self, previous: float, start: float) -> dict[str, Any]:
+        """Latest activity and the preceding month's whole-trace spend.
+
+        Keep the all-time scan limited to IDs and timestamps. Only decode cost
+        attributes for runs that started in the comparison window.
+        """
+        row = self._read(
+            f"""WITH starts AS (
+                    SELECT trace_id, MIN(start_time) AS started FROM spans GROUP BY trace_id
+                ), prior AS (
+                    SELECT trace_id, SUM({_COST}) AS cost, MAX({_UNKNOWN}) AS missing
+                    FROM starts JOIN spans USING (trace_id)
+                    WHERE started >= ? AND started < ?
+                    GROUP BY trace_id
+                )
+                SELECT (SELECT MAX(started) FROM starts) AS last,
+                       ROUND(SUM(cost), 8) AS previous,
+                       COALESCE(MAX(missing OR cost IS NULL), 0) AS previous_partial
+                FROM prior""",
+            [previous, start],
+        )[0]
+        return dict(row)
 
     def trace_detail(self, trace_id: str) -> dict[str, Any]:
         """Keep display measurements separate from the original span attributes."""

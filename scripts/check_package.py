@@ -75,6 +75,11 @@ def check(wheel, tag=None):
             url = process.stdout.readline().split()[1]
             with urlopen(url, timeout=10) as page:
                 assert b"Explore sample data" in page.read()
+            with urlopen(url + "/portfolio/api", timeout=10) as summary:
+                assert json.load(summary)["products"] == []
+            for asset in ("portfolio.js", "portfolio-forms.js", "portfolio.css", "theme.js"):
+                with urlopen(url + "/static/" + asset, timeout=10) as response:
+                    assert response.read()
             with urlopen(url + "/space/sample/api/stats", timeout=10) as stats:
                 assert json.load(stats)["trace_count"] == 71
         finally:
